@@ -1,0 +1,572 @@
+// Planes: approach, landing, taxiing on the taxiway graph, turnaround, take-off.
+import { AIRLINES, DIFFS, PLANES } from "./defs";
+import { DAY, HOUR, W, H, S_APRON, S_RUNWAY, S_TAXI, type Building, type Flight, type Plane, type PlaneClass } from "./types";
+import { clock, earn, idx, infra, note, pay, stat, unlock, type RunwayInfo, type StandInfo, type World } from "./world";
+import { spawnArrivals, flightGone } from "./pax";
+
+const TAXI_SPEED = 3.4;
+const APPROACH_T = 7;
+const APPROACH_V = 14;
+
+// ---------- geometry ----------
+export function runwayDir(w: World, _rw: RunwayInfo): number { return w.wind >= 0 ? 1 : -1; }
+/** Position of a point s tiles down the runway from the threshold planes use. */
+export function runwayPos(rw: RunwayInfo, dir: number, s: number): [number, number] {
+  if (rw.horiz) return [dir > 0 ? rw.x + s : rw.x + rw.len - s, rw.y + 1];
+  return [rw.x + 1, dir > 0 ? rw.y + s : rw.y + rw.len - s];
+}
+export function runwayHdg(rw: RunwayInfo, dir: number): number {
+  return rw.horiz ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+}
+function runwayOf(w: World, id: number): RunwayInfo | undefined { return infra(w).runways.find((r) => r.id === id); }
+/** Where a plane stands when it is "on" a tile: runway tiles are pulled to the centreline. */
+export function nodePos(w: World, t: number): [number, number] {
+  const x = t % W, y = (t - x) / W;
+  if (w.surf[t] === S_RUNWAY) {
+    const b = w.b.get(w.obj[t]);
+    if (b) return b.w > b.h ? [x + 0.5, b.y + 1] : [b.x + 1, y + 0.5];
+  }
+  return [x + 0.5, y + 0.5];
+}
+const startTile = (rw: RunwayInfo, dir: number): number => {
+  if (rw.horiz) return idx(dir > 0 ? rw.x : rw.x + rw.len - 1, rw.y);
+  return idx(rw.x, dir > 0 ? rw.y : rw.y + rw.len - 1);
+};
+
+// ---------- path search ----------
+const heapN: number[] = [], heapC: number[] = [];
+function hpush(n: number, c: number) {
+  let i = heapN.length; heapN.push(n); heapC.push(c);
+  while (i > 0) { const p = (i - 1) >> 1; if (heapC[p] <= c) break; heapN[i] = heapN[p]; heapC[i] = heapC[p]; i = p; }
+  heapN[i] = n; heapC[i] = c;
+}
+function hpop(): number {
+  const top = heapN[0], n = heapN.pop()!, c = heapC.pop()!;
+  const len = heapN.length;
+  if (len) {
+    let i = 0;
+    for (;;) { let k = i * 2 + 1; if (k >= len) break; if (k + 1 < len && heapC[k + 1] < heapC[k]) k++; if (heapC[k] >= c) break; heapN[i] = heapN[k]; heapC[i] = heapC[k]; i = k; }
+    heapN[i] = n; heapC[i] = c;
+  }
+  return top;
+}
+const dist = new Float64Array(W * H), prev = new Int32Array(W * H);
+const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+
+/** Taxi route over taxiway, apron and runway tiles. ownRw: the runway this plane uses (cheap to roll on). */
+export function findPath(w: World, from: number, to: number, ownRw: number, self: number, avoid: boolean): number[] | null {
+  if (from === to) return [from];
+  dist.fill(Infinity); heapN.length = 0; heapC.length = 0;
+  dist[from] = 0; prev[from] = -1; hpush(from, 0);
+  while (heapN.length) {
+    const c0 = heapC[0], n = hpop();
+    if (c0 > dist[n]) continue;
+    if (n === to) break;
+    const x = n % W, y = (n - x) / W;
+    for (let k = 0; k < 4; k++) {
+      const nx = x + DX[k], ny = y + DY[k];
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const m = ny * W + nx, s = w.surf[m];
+      let c: number;
+      if (s === S_TAXI) c = 1;
+      else if (s === S_APRON) c = 1.5;
+      else if (s === S_RUNWAY) c = w.obj[m] === ownRw ? 1.25 : 7;
+      else continue;
+      if (avoid && w.occ[m] && w.occ[m] !== self) c += 30;
+      // a small price for turning keeps routes straight
+      const p = prev[n];
+      if (p >= 0 && (n - p) !== (m - n)) c += 0.35;
+      const nd = dist[n] + c;
+      if (nd < dist[m]) { dist[m] = nd; prev[m] = n; hpush(m, nd); }
+    }
+  }
+  if (dist[to] === Infinity) return null;
+  const out: number[] = [];
+  for (let n = to; n >= 0; n = prev[n]) out.push(n);
+  return out.reverse();
+}
+
+function reachable(w: World, rw: RunwayInfo, st: StandInfo, standId: number): boolean {
+  if (st.entry < 0) return false;
+  if (w.rt.reachRev !== w.rev) { w.rt.reach.clear(); w.rt.reachRev = w.rev; }
+  const key = rw.id + ":" + standId;
+  let r = w.rt.reach.get(key);
+  if (r === undefined) {
+    r = !!findPath(w, idx(rw.x, rw.y), st.entry, rw.id, 0, false);
+    w.rt.reach.set(key, r);
+  }
+  return r;
+}
+
+// ---------- what the airport can handle ----------
+export type Missing = "runway" | "asphalt" | "stand" | "tower" | "fire" | "terminal" | "road" | "taxi" | "cargo";
+export function runwayFits(rw: RunwayInfo, cls: PlaneClass): boolean {
+  const d = PLANES[cls];
+  return rw.len >= d.runway && (!rw.grass || d.grassOk);
+}
+/** What is missing to serve a plane class. Empty = it can come. */
+export function missingFor(w: World, cls: PlaneClass, cargo: boolean): Missing[] {
+  const inf = infra(w), d = PLANES[cls], out: Missing[] = [];
+  const rws = inf.runways.filter((r) => runwayFits(r, cls));
+  if (!rws.length) out.push(inf.runways.some((r) => r.len >= d.runway) ? "asphalt" : "runway");
+  const stands = [...inf.stands.entries()].filter(([, s]) => s.size >= d.stand);
+  if (!stands.length) out.push("stand");
+  else if (rws.length && !stands.some(([id, s]) => rws.some((r) => reachable(w, r, s, id)))) out.push("taxi");
+  if (d.jet && inf.tower < 1) out.push("tower");
+  if (cls >= 4 && !inf.fire) out.push("fire");
+  if (cargo) { if (!inf.cargo) out.push("cargo"); }
+  else {
+    if (!inf.checkin.length || !inf.security.length || !inf.claim.length) out.push("terminal");
+    else if (!inf.doors.length) out.push("road");
+  }
+  return out;
+}
+
+// ---------- flights of the day ----------
+export function makeFlights(w: World, day: number, only?: { id: number }) {
+  const base = (day - 1) * DAY;
+  for (const c of w.contracts) {
+    if (!c.active || (only && c.id !== only.id)) continue;
+    for (const hour of c.slots) {
+      const d = PLANES[c.cls];
+      const arr = base + hour * HOUR + w.rng.range(0, HOUR * 0.9);
+      const lf = Math.min(0.98, 0.52 + 0.42 * (w.rep / 100) + w.rng.range(-0.08, 0.08));
+      const pax = c.cargo ? 0 : Math.max(4, Math.round(d.pax * lf));
+      const paxOut = c.cargo ? 0 : Math.max(4, Math.round(d.pax * Math.min(0.98, lf + w.rng.range(-0.06, 0.06))));
+      const al = AIRLINES[c.airline];
+      const f: Flight = {
+        id: w.ids.flight++, contract: c.id, airline: c.airline, cls: c.cls, cargo: c.cargo,
+        no: al.code + (100 + w.rng.int(880)), city: w.rng.pick(c.cities), arr, dep: arr + d.turn + 14,
+        status: "scheduled", stand: 0, paxIn: pax, paxOut, spawned: 0, boarded: 0, missed: 0, left: -1, plane: 0, toDeboard: 0, delayMin: 0,
+      };
+      w.flights.push(f);
+    }
+  }
+  w.flights.sort((a, b) => a.arr - b.arr);
+  if (!only) w.genDay = Math.max(w.genDay, day);
+}
+
+export function addSpecialFlight(w: World, cls: PlaneClass, airline: number, special: Flight["special"], inSeconds: number, cargo = false): Flight {
+  const d = PLANES[cls], arr = clock(w) + inSeconds;
+  const pax = cargo ? 0 : Math.round(d.pax * 0.85);
+  const f: Flight = {
+    id: w.ids.flight++, contract: 0, airline, cls, cargo, no: AIRLINES[airline].code + (100 + w.rng.int(880)), city: w.rng.int(30), arr, dep: arr + d.turn + 14,
+    status: "scheduled", stand: 0, paxIn: pax, paxOut: special === "medical" ? 0 : pax, spawned: 0, boarded: 0, missed: 0, left: -1, plane: 0, toDeboard: 0, delayMin: 0, special,
+  };
+  w.flights.push(f);
+  w.flights.sort((a, b) => a.arr - b.arr);
+  return f;
+}
+
+function pickStand(w: World, f: Flight, rws: RunwayInfo[]): { stand: Building; rw: RunwayInfo } | null {
+  const inf = infra(w), need = PLANES[f.cls].stand;
+  let best: { stand: Building; rw: RunwayInfo } | null = null, bestScore = Infinity;
+  for (const [id, st] of inf.stands) {
+    const b = w.b.get(id)!;
+    if (b.plane || st.size < need || st.entry < 0) continue;
+    if (!f.cargo && st.gate < 0 && st.nearDist > 18) continue;
+    const rw = rws.find((r) => reachable(w, r, st, id));
+    if (!rw) continue;
+    let score = (st.size - need) * 10;
+    if (f.cargo) score += st.cargo ? 0 : 6; else score += st.cargo ? 6 : 0;
+    if (!f.cargo) score += st.gate >= 0 ? 0 : 4 + st.nearDist * 0.3;
+    score += w.rng.next();
+    if (score < bestScore) { bestScore = score; best = { stand: b, rw }; }
+  }
+  return best;
+}
+
+function usableRunways(w: World, cls: PlaneClass): RunwayInfo[] {
+  const inf = infra(w);
+  const hour = w.time / HOUR;
+  const maxRw = inf.tower >= 3 ? 6 : inf.tower === 2 ? 2 : 1;
+  const all = inf.runways.filter((r) => runwayFits(r, cls) && (!r.grass || (hour >= 5.5 && hour <= 21.5)));
+  // without a bigger tower only the first runways are in use
+  const allowed = new Set(inf.runways.slice().sort((a, b) => b.len - a.len).slice(0, maxRw).map((r) => r.id));
+  return all.filter((r) => allowed.has(r.id));
+}
+
+/** May another arrival start its approach to this runway now? Leaves gaps for departures. */
+function approachGap(w: World, rw: RunwayInfo): boolean {
+  const last = w.rt.appr[rw.id] ?? -99;
+  let waiting = false;
+  for (const p of w.planes) if (p.runway === rw.id && (p.state === "taxiOut" || p.state === "lineup" || p.state === "pushback")) { waiting = true; break; }
+  let sep = waiting ? 11 : 5.5;
+  if (w.weather === "fog" && !infra(w).ils) sep *= 2.2;
+  else if (w.weather === "storm") sep *= 1.6;
+  else if (w.weather === "snow") sep *= 1.3;
+  return clock(w) - last >= sep;
+}
+
+function newPlane(w: World, f: Flight): Plane {
+  const p: Plane = {
+    id: w.ids.plane++, flight: f.id, cls: f.cls, cargo: f.cargo, airline: f.airline, state: "hold", x: -30, y: -30, hdg: 0, alt: 5, speed: APPROACH_V,
+    path: [], pi: 0, wait: 0, ghost: 0, runway: 0, stand: 0, t: 0, held: [], svc: { deboard: 0, fuel: 0, bags: 0, clean: 0, board: 0 }, holdAngle: w.rng.range(0, 6.28),
+    delay: 0, dir: 1, roll: 0, emergency: f.special === "medical",
+  };
+  // come in from the side the wind sets
+  const inf = infra(w), rw = inf.runways[0];
+  if (rw) { const dir = runwayDir(w, rw); const [hx, hy] = holdFix(rw, dir); p.x = hx - Math.cos(runwayHdg(rw, dir)) * 60; p.y = hy - Math.sin(runwayHdg(rw, dir)) * 60; p.hdg = runwayHdg(rw, dir); }
+  w.planes.push(p);
+  f.plane = p.id;
+  return p;
+}
+function holdFix(rw: RunwayInfo, dir: number): [number, number] {
+  const [tx, ty] = runwayPos(rw, dir, 0), h = runwayHdg(rw, dir);
+  return [tx - Math.cos(h) * 62 - Math.sin(h) * 12, ty - Math.sin(h) * 62 + Math.cos(h) * 12];
+}
+
+function tryClear(w: World, f: Flight, p: Plane): boolean {
+  const rws = usableRunways(w, f.cls).filter((r) => approachGap(w, r) || p.emergency);
+  if (!rws.length) return false;
+  const pick = pickStand(w, f, rws);
+  if (!pick) return false;
+  pick.stand.plane = p.id;
+  p.stand = pick.stand.id; p.runway = pick.rw.id; p.dir = runwayDir(w, pick.rw);
+  f.stand = pick.stand.id;
+  w.rt.appr[pick.rw.id] = clock(w);
+  p.state = "approach"; p.t = p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20 ? APPROACH_T : 5;
+  if (p.t === APPROACH_T) {
+    const [x, y] = glide(pick.rw, p.dir, APPROACH_T); p.x = x; p.y = y; p.hdg = runwayHdg(pick.rw, p.dir);
+  }
+  f.status = "approach";
+  return true;
+}
+function glide(rw: RunwayInfo, dir: number, t: number): [number, number] {
+  const [tx, ty] = runwayPos(rw, dir, 2), h = runwayHdg(rw, dir), d = Math.max(0, t) * APPROACH_V;
+  return [tx - Math.cos(h) * d, ty - Math.sin(h) * d];
+}
+
+function chase(p: Plane, tx: number, ty: number, maxV: number, dt: number) {
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  if (d < 1e-4) return;
+  const step = Math.min(d, maxV * dt);
+  p.x += (dx / d) * step; p.y += (dy / d) * step;
+  if (d > 0.3) turnTo(p, Math.atan2(dy, dx), dt * 4);
+}
+function turnTo(p: Plane, h: number, k: number) {
+  let d = h - p.hdg;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  p.hdg += d * Math.min(1, k);
+}
+
+function tryLock(w: World, rwId: number, p: Plane, need: number): boolean {
+  const holder = w.rwLock.get(rwId);
+  if (holder === p.id) return true;
+  if (holder) return false;
+  for (const o of w.planes) if (o !== p && o.runway === rwId && o.state === "approach" && o.t < need) return false;
+  w.rwLock.set(rwId, p.id);
+  return true;
+}
+function unlockRw(w: World, rwId: number, p: Plane) { if (w.rwLock.get(rwId) === p.id) w.rwLock.delete(rwId); }
+
+function release(w: World, p: Plane) {
+  for (const t of p.held) if (w.occ[t] === p.id) w.occ[t] = 0;
+  p.held.length = 0;
+}
+
+function flightOf(w: World, p: Plane): Flight | undefined { return w.flights.find((f) => f.id === p.flight); }
+
+function divert(w: World, p: Plane, f: Flight) {
+  f.status = "diverted";
+  p.state = "climb"; p.speed = 16;
+  if (p.stand) { const b = w.b.get(p.stand); if (b && b.plane === p.id) b.plane = 0; p.stand = 0; }
+  w.stats.diverted++;
+  const D = DIFFS[w.diff];
+  w.rep = Math.max(0, w.rep - 1.6 * D.moodDrop);
+  if (D.penalty) pay(w, "penalty", PLANES[f.cls].fee * 0.6 * D.penalty, false);
+  const c = w.contracts.find((c) => c.id === f.contract);
+  if (c) c.mood = Math.max(0, c.mood - 10 * D.moodDrop);
+  note(w, "n.diverted", "bad", { no: f.no });
+  w.flags.diverted = (w.flags.diverted ?? 0) + 1;
+  flightGone(w, f);
+}
+
+/** Starts the taxi out: finds the runway and the way to its start. */
+function planDeparture(w: World, p: Plane): boolean {
+  const st = infra(w).stands.get(p.stand);
+  if (!st || st.entry < 0) return false;
+  let best: number[] | null = null, bestRw: RunwayInfo | null = null;
+  for (const rw of usableRunways(w, p.cls)) {
+    const dir = runwayDir(w, rw);
+    const path = findPath(w, st.entry, startTile(rw, dir), rw.id, p.id, false);
+    if (path && (!best || path.length < best.length)) { best = path; bestRw = rw; }
+  }
+  if (!best || !bestRw) return false;
+  p.path = best; p.pi = 0; p.runway = bestRw.id; p.dir = runwayDir(w, bestRw);
+  return true;
+}
+
+function stepTaxi(w: World, p: Plane, dt: number): boolean {
+  // returns true when the end of the path is reached
+  if (p.pi >= p.path.length - 1) return true;
+  const next = p.path[p.pi + 1], cur = p.path[p.pi];
+  const nextRw = w.surf[next] === S_RUNWAY ? w.obj[next] : 0;
+  const curRw = w.surf[cur] === S_RUNWAY ? w.obj[cur] : 0;
+  let free = true;
+  if (nextRw) {
+    if (nextRw !== curRw || w.rwLock.get(nextRw) !== p.id) free = tryLock(w, nextRw, p, nextRw === p.runway && p.state === "taxiOut" ? 6.5 : 3.5);
+  } else if (w.occ[next] && w.occ[next] !== p.id && p.ghost <= 0) free = false;
+  if (!free) {
+    p.wait += dt; p.delay += dt;
+    if (p.wait > 6 && Math.floor(p.wait * 2) % 8 === 0 && !nextRw) {
+      // look for a way around what is in the way
+      const alt = findPath(w, cur, p.path[p.path.length - 1], p.runway, p.id, true);
+      if (alt && alt.length > 1 && (!w.occ[alt[1]] || w.occ[alt[1]] === p.id)) { p.path = alt; p.pi = 0; }
+    }
+    if (p.wait > 14 && !nextRw) { p.ghost = 6; w.flags.jams = (w.flags.jams ?? 0) + 1; }
+    return false;
+  }
+  if (!nextRw && !w.occ[next]) { w.occ[next] = p.id; p.held.push(next); }
+  p.wait = 0;
+  if (p.ghost > 0) p.ghost -= dt;
+  const [tx, ty] = nodePos(w, next);
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  const v = TAXI_SPEED * (w.weather === "snow" ? 0.8 : 1);
+  if (d > 0.05) turnTo(p, Math.atan2(dy, dx), dt * 7);
+  if (d <= v * dt) {
+    p.x = tx; p.y = ty; p.pi++;
+    // let go of the tile behind
+    if (!curRw) { if (w.occ[cur] === p.id) w.occ[cur] = 0; const k = p.held.indexOf(cur); if (k >= 0) p.held.splice(k, 1); }
+    else if (curRw !== nextRw) unlockRw(w, curRw, p);
+    return p.pi >= p.path.length - 1;
+  }
+  p.x += (dx / d) * v * dt; p.y += (dy / d) * v * dt;
+  return false;
+}
+
+const NOSE = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+
+export function stepFlights(w: World, dt: number) {
+  const now = clock(w), D = DIFFS[w.diff], inf = infra(w);
+  // new arrivals
+  for (const f of w.flights) {
+    if (f.status === "scheduled" && now >= f.arr - APPROACH_T) {
+      if (!usableRunways(w, f.cls).length && !inf.runways.some((r) => runwayFits(r, f.cls))) {
+        f.status = "cancelled"; note(w, "n.cancelled", "bad", { no: f.no }); flightGone(w, f); w.stats.diverted++; continue;
+      }
+      const p = newPlane(w, f);
+      f.status = "holding";
+      tryClear(w, f, p);
+    }
+  }
+  for (const p of w.planes) {
+    const f = flightOf(w, p);
+    if (!f) { p.state = "gone"; continue; }
+    const d = PLANES[p.cls];
+    switch (p.state) {
+      case "hold": {
+        p.t += dt; p.delay += dt;
+        const rw = inf.runways.find((r) => runwayFits(r, p.cls)) ?? inf.runways[0];
+        if (rw) {
+          const [hx, hy] = holdFix(rw, runwayDir(w, rw));
+          p.holdAngle += dt * 0.9;
+          chase(p, hx + Math.cos(p.holdAngle) * 8, hy + Math.sin(p.holdAngle) * 8, 14, dt);
+        }
+        p.alt += (5 - p.alt) * Math.min(1, dt);
+        if (Math.floor(p.t * 3) !== Math.floor((p.t - dt) * 3)) tryClear(w, f, p);
+        if (p.state === "hold" && p.t > D.hold + (p.emergency ? 30 : 0)) divert(w, p, f);
+        break;
+      }
+      case "approach": {
+        const rw = runwayOf(w, p.runway);
+        if (!rw) { p.state = "hold"; p.t = 0; const b = w.b.get(p.stand); if (b && b.plane === p.id) b.plane = 0; p.stand = 0; break; }
+        p.t -= dt;
+        const [gx, gy] = glide(rw, p.dir, p.t);
+        chase(p, gx, gy, 22, dt);
+        if (Math.hypot(gx - p.x, gy - p.y) < 1.5) turnTo(p, runwayHdg(rw, p.dir), dt * 6);
+        p.alt = Math.max(0, p.t * APPROACH_V * 0.055);
+        if (p.t <= 3 && w.rwLock.get(rw.id) !== p.id) {
+          const holder = w.rwLock.get(rw.id);
+          if (holder) {
+            // runway still busy: go around
+            p.state = "goaround"; p.t = 0; w.stats.goArounds++; note(w, "n.goaround", "info", { no: f.no });
+            const c = w.contracts.find((c) => c.id === f.contract); if (c) c.mood = Math.max(0, c.mood - 1);
+            break;
+          }
+          w.rwLock.set(rw.id, p.id);
+        }
+        if (p.t <= 0) { p.state = "landing"; p.roll = 2; p.speed = 11; p.alt = 0; p.vis = { smoke: 1 }; f.status = "landed"; w.outbox.push({ type: "event", id: "_land" + (d.jet ? "j" : "p") }); }
+        break;
+      }
+      case "goaround": {
+        p.t += dt; p.delay += dt;
+        p.alt += dt * 1.2;
+        p.x += Math.cos(p.hdg) * 15 * dt; p.y += Math.sin(p.hdg) * 15 * dt;
+        if (p.t > 4.5) { p.state = "hold"; p.t = 0; p.holdAngle = Math.PI; const b = w.b.get(p.stand); if (b && b.plane === p.id) b.plane = 0; p.stand = 0; f.status = "holding"; }
+        break;
+      }
+      case "landing": {
+        const rw = runwayOf(w, p.runway)!;
+        if (!rw) { p.state = "gone"; break; }
+        const wet = w.weather === "rain" || w.weather === "storm" || w.weather === "snow" ? 0.85 : 1;
+        const dec = ((11 * 11 - TAXI_SPEED * TAXI_SPEED) / (2 * d.roll)) * wet;
+        p.speed = Math.max(TAXI_SPEED, p.speed - dec * dt);
+        p.roll = Math.min(rw.len - 1.5, p.roll + p.speed * dt);
+        [p.x, p.y] = runwayPos(rw, p.dir, p.roll);
+        p.hdg = runwayHdg(rw, p.dir);
+        if (p.vis) p.vis.smoke = Math.max(0, p.vis.smoke - dt * 1.5);
+        if (p.speed <= TAXI_SPEED + 0.01 || p.roll >= rw.len - 1.6) {
+          const st = inf.stands.get(p.stand);
+          const tx = Math.min(W - 1, Math.max(0, Math.floor(p.x - (rw.horiz ? 0 : 0.5)))), ty = Math.min(H - 1, Math.max(0, Math.floor(p.y - (rw.horiz ? 0.5 : 0))));
+          let from = idx(tx, ty);
+          if (w.surf[from] !== S_RUNWAY) from = idx(Math.floor(p.x), Math.floor(p.y));
+          const path = st && st.entry >= 0 ? findPath(w, from, st.entry, rw.id, p.id, false) : null;
+          if (!path) {
+            // the way to the stand was removed meanwhile: leave again
+            unlockRw(w, rw.id, p); divert(w, p, f); p.alt = 0.5; break;
+          }
+          p.path = path; p.pi = 0; p.state = "taxiIn"; p.wait = 0; p.t = 0;
+          if (w.stats.flights === 0 && !w.flags.landed) { /* first landing ever */ }
+          w.flags.landed = (w.flags.landed ?? 0) + 1;
+          unlock(w, "first-landing");
+          if (d.jet) unlock(w, "first-jet");
+          if (p.cls >= 4) unlock(w, "first-widebody");
+          if (p.cls >= 5) unlock(w, "first-jumbo");
+          const hr = (w.time / HOUR);
+          if (hr >= 23 || hr < 5) { w.stats.night++; unlock(w, "night-owl"); }
+          if (w.weather === "storm") w.flags.stormLanded = 1;
+        }
+        break;
+      }
+      case "taxiIn": {
+        if (p.t !== -1 && stepTaxi(w, p, dt)) { p.t = -1; }
+        if (p.t === -1) {
+          // roll from the entry tile onto the stand
+          const b = w.b.get(p.stand);
+          if (!b) { p.state = "gone"; release(w, p); break; }
+          const cx = b.x + b.w / 2, cy = b.y + b.h / 2, n = NOSE[b.rot];
+          const tx = cx + n[0] * (b.w / 2 - d.len / 2 - 0.25), ty = cy + n[1] * (b.h / 2 - d.len / 2 - 0.25);
+          const dd = Math.hypot(tx - p.x, ty - p.y);
+          const want = Math.atan2(n[1], n[0]);
+          turnTo(p, dd > 1.2 ? Math.atan2(ty - p.y, tx - p.x) : want, dt * 5);
+          const v = Math.min(2.2, 0.6 + dd);
+          if (dd <= v * dt) {
+            p.x = tx; p.y = ty; p.hdg = want; p.state = "parked"; p.t = 0; release(w, p); unlockRw(w, p.runway, p);
+            f.status = "atGate"; f.delayMin = Math.max(0, Math.round(((now - f.arr) / HOUR) * 60 - 20));
+            f.toDeboard = f.cargo ? 0 : Math.ceil(f.paxIn / d.group);
+            // a late arrival pushes the departure back
+            f.dep = Math.max(f.dep, now + d.turn);
+          } else { p.x += ((tx - p.x) / dd) * v * dt; p.y += ((ty - p.y) / dd) * v * dt; }
+        }
+        break;
+      }
+      case "parked": {
+        p.t += dt;
+        const extra = w.weather === "snow" ? (inf.deice ? 3 : 14) : 0;
+        const turn = d.turn + extra;
+        const k = p.t / turn;
+        p.svc.deboard = Math.min(1, k / 0.3); p.svc.bags = Math.min(1, k / 0.55); p.svc.clean = Math.min(1, Math.max(0, (k - 0.25) / 0.3));
+        const fuelOk = inf.fuel >= (p.cls <= 1 ? 1 : p.cls <= 3 ? 2 : 3);
+        p.svc.fuel = fuelOk ? Math.min(1, Math.max(0, (k - 0.15) / 0.5)) : 0;
+        if (!f.cargo) spawnArrivals(w, f, p, dt, turn);
+        if (k >= 0.45 && f.status === "atGate") f.status = "boarding";
+        const total = f.cargo ? 0 : Math.ceil(f.paxOut / d.group);
+        p.svc.board = total ? f.boarded / total : Math.min(1, Math.max(0, (k - 0.5) / 0.5));
+        const allIn = f.cargo || f.special === "medical" || (f.spawned >= total && f.boarded + f.missed >= f.spawned);
+        if (p.t >= turn && f.toDeboard <= 0 && (allIn || now >= f.dep + 12)) {
+          const st = inf.stands.get(p.stand);
+          if (st && st.entry >= 0 && (!w.occ[st.entry] || w.occ[st.entry] === p.id)) {
+            if (planDeparture(w, p)) {
+              w.occ[st.entry] = p.id; p.held.push(st.entry);
+              p.state = "pushback"; p.wait = 0;
+              f.status = "departing"; f.left = now;
+              // people who did not make it
+              if (!f.cargo) flightGone(w, f);
+              settle(w, f, p, fuelOk);
+            } else { p.delay += dt; if (Math.floor(p.t) % 20 === 0 && Math.floor(p.t - dt) % 20 !== 0) note(w, "n.noroute", "bad", { no: f.no }); }
+          } else p.delay += dt;
+        }
+        break;
+      }
+      case "pushback": {
+        const st = inf.stands.get(p.stand);
+        if (!st || st.entry < 0) { p.state = "taxiOut"; break; }
+        const [tx, ty] = nodePos(w, st.entry);
+        const dd = Math.hypot(tx - p.x, ty - p.y), v = 1.5;
+        if (dd <= v * dt) {
+          p.x = tx; p.y = ty; p.state = "taxiOut"; p.t = 0;
+          const b = w.b.get(p.stand); if (b && b.plane === p.id) b.plane = 0;
+        } else { p.x += ((tx - p.x) / dd) * v * dt; p.y += ((ty - p.y) / dd) * v * dt; }
+        break;
+      }
+      case "taxiOut": {
+        if (stepTaxi(w, p, dt)) {
+          const rw = runwayOf(w, p.runway);
+          if (!rw) { p.state = "gone"; release(w, p); break; }
+          if (tryLock(w, rw.id, p, 6.5)) { p.state = "lineup"; p.t = 0; release(w, p); }
+          else { p.wait += dt; p.delay += dt; }
+        }
+        break;
+      }
+      case "lineup": {
+        const rw = runwayOf(w, p.runway);
+        if (!rw) { p.state = "gone"; break; }
+        p.t += dt;
+        turnTo(p, runwayHdg(rw, p.dir), dt * 5);
+        const [sx, sy] = runwayPos(rw, p.dir, 0.8);
+        p.x += (sx - p.x) * Math.min(1, dt * 3); p.y += (sy - p.y) * Math.min(1, dt * 3);
+        if (p.t > 0.9) { p.state = "takeoff"; p.roll = 0.8; p.speed = 0; p.hdg = runwayHdg(rw, p.dir); w.outbox.push({ type: "event", id: "_to" + (d.jet ? "j" : "p") }); }
+        break;
+      }
+      case "takeoff": {
+        const rw = runwayOf(w, p.runway);
+        const need = d.runway * 0.68, tt = 3.2 + p.cls * 0.28;
+        const acc = (2 * need) / (tt * tt);
+        p.speed += acc * dt;
+        p.roll += p.speed * dt;
+        if (rw) [p.x, p.y] = runwayPos(rw, p.dir, p.roll); else { p.x += Math.cos(p.hdg) * p.speed * dt; p.y += Math.sin(p.hdg) * p.speed * dt; }
+        if (p.roll >= need) p.alt += dt * 1.1;
+        if (p.alt > 0.35 || (rw && p.roll > rw.len)) { if (rw) unlockRw(w, rw.id, p); p.state = "climb"; f.status = "departed"; }
+        break;
+      }
+      case "climb": {
+        p.speed = Math.min(20, p.speed + 3 * dt);
+        p.alt += dt * 1.3;
+        p.x += Math.cos(p.hdg) * p.speed * dt; p.y += Math.sin(p.hdg) * p.speed * dt;
+        if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) p.state = "gone";
+        break;
+      }
+    }
+  }
+  if (w.planes.some((p) => p.state === "gone")) {
+    for (const p of w.planes) if (p.state === "gone") { release(w, p); for (const [k, v] of w.rwLock) if (v === p.id) w.rwLock.delete(k); const b = w.b.get(p.stand); if (b && b.plane === p.id) b.plane = 0; }
+    w.planes = w.planes.filter((p) => p.state !== "gone");
+  }
+  // forget flights that are long over
+  if (w.flights.length > 400 || (w.flights.length && w.flights[0].arr < now - DAY)) {
+    w.flights = w.flights.filter((f) => !((f.status === "departed" || f.status === "diverted" || f.status === "cancelled") && (f.left >= 0 ? f.left : f.arr) < now - 70));
+  }
+}
+
+/** Money and marks when a flight leaves its stand. */
+function settle(w: World, f: Flight, p: Plane, fuelOk: boolean) {
+  const d = PLANES[f.cls], D = DIFFS[w.diff], now = clock(w);
+  const c = w.contracts.find((c) => c.id === f.contract);
+  const payk = (c?.pay ?? 1.3);
+  const late = now - f.dep;
+  const sched = f.arr + d.turn + 14;
+  const lateVsPlan = now - sched;
+  const onTime = lateVsPlan <= 12;
+  w.stats.flights++;
+  if (onTime) w.stats.onTime++;
+  f.delayMin = Math.max(0, Math.round((lateVsPlan / HOUR) * 60));
+  earn(w, "landing", d.fee * payk * (f.cargo ? 1.5 : 1));
+  if (!f.cargo) {
+    const st = infra(w).stands.get(f.stand);
+    earn(w, "pax", (f.paxIn + f.boarded * d.group) * 5.2 * (st?.bridge ? 1.15 : 1));
+    w.stats.paxOut += Math.min(f.paxOut, f.boarded * d.group);
+  } else { w.stats.cargo++; earn(w, "cargo", d.fee * 0.9); }
+  if (fuelOk) earn(w, "fuel", d.fuel * (w.flags.fuelDear ? 0.55 : 1));
+  if (c) {
+    c.mood = Math.max(0, Math.min(100, c.mood + (onTime ? 1.6 : -3.2 * D.moodDrop)));
+    if (!onTime && D.penalty) pay(w, "penalty", d.fee * 0.25 * D.penalty, false);
+  }
+  w.rep = Math.max(0, Math.min(100, w.rep + (onTime ? 0.12 : -0.3 * D.moodDrop)));
+  if (f.special === "medical") { earn(w, "landing", 1500); w.rep = Math.min(100, w.rep + 2); note(w, "n.medicalOk", "good"); }
+  if (f.special === "vip" || f.special === "charter") earn(w, "landing", d.fee * 1.2);
+  void late; void p; void stat;
+}
+
+export { TAXI_SPEED };
