@@ -134,6 +134,8 @@ export function makeFlights(w: World, day: number, only?: { id: number }) {
       const pax = c.cargo ? 0 : Math.max(4, Math.round(d.pax * lf));
       const paxOut = c.cargo ? 0 : Math.max(4, Math.round(d.pax * Math.min(0.98, lf + w.rng.range(-0.06, 0.06))));
       const al = AIRLINES[c.airline];
+      // a game loaded in the afternoon, or a contract signed at noon: the morning's flights are over
+      if (arr < clock(w) + 12) { w.rng.int(880); w.rng.pick(c.cities); continue; }
       const f: Flight = {
         id: w.ids.flight++, contract: c.id, airline: c.airline, cls: c.cls, cargo: c.cargo,
         no: al.code + (100 + w.rng.int(880)), city: w.rng.pick(c.cities), arr, dep: arr + d.turn + 14,

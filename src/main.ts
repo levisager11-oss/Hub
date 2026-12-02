@@ -1,0 +1,43 @@
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/inter/latin-800.css";
+import "@fontsource/b612-mono/latin-400.css";
+import "@fontsource/b612-mono/latin-700.css";
+import "./style.css";
+import { app, enterWorld, initInput, resize, setTool, startDemo, startGame, startLoop } from "./app";
+import { demoWorld, runBot } from "./sim/bot";
+import { step } from "./sim/sim";
+import { audio } from "./audio";
+import { detectLang, setLang } from "./i18n";
+import { saveWorld, loadStore, store } from "./store";
+import { initMenu, showMenu } from "./ui/menu";
+import { initUI } from "./ui/ui";
+
+loadStore();
+setLang(store.settings.lang || detectLang());
+audio.settings(store.settings);
+
+const canvas = document.getElementById("game") as HTMLCanvasElement;
+app.canvas = canvas;
+app.ctx = canvas.getContext("2d", { alpha: false })!;
+resize();
+initUI(document.getElementById("ui")!);
+initMenu(document.getElementById("menu")!);
+initInput(canvas);
+window.addEventListener("resize", resize);
+new ResizeObserver(resize).observe(canvas);
+
+const leave = () => { if (app.w) saveWorld(app.w); };
+document.addEventListener("visibilitychange", () => { audio.hidden(document.hidden); if (document.hidden) leave(); });
+window.addEventListener("pagehide", leave);
+window.addEventListener("pointerdown", () => audio.unlock(), { capture: true });
+window.addEventListener("keydown", () => audio.unlock(), { capture: true });
+
+showMenu();
+startLoop();
+// the airport behind the menu takes a moment to build: draw the menu first
+setTimeout(() => { startDemo(); }, 30);
+
+// for tests and pictures
+(window as unknown as { hub: unknown }).hub = { app, startGame, enterWorld, setTool, demoWorld, runBot, step, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };

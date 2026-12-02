@@ -2,8 +2,8 @@
 // as money allows, accepts the contracts it can serve, and reports when each tier was reached.
 import { BDEF, PLANES } from "./defs";
 import { bulldozeAt, buyLand, checkPaint, checkPlace, checkRunway, lineTiles, paint, place, placeRunway, rectTiles, upgrade, upgradeCost } from "./build";
-import { acceptContract, blockers, dayNumbers, decide, step, takeLoan } from "./sim";
-import { DT, BW, type Diff } from "./types";
+import { acceptContract, blockers, dayNumbers, decide, declineOffer, makeOffer, step, takeLoan } from "./sim";
+import { DT, BW, HOUR, type Diff } from "./types";
 import { createWorld, infra, type World } from "./world";
 
 type Step = { tier: number; name: string; run: (w: World) => boolean; cost: (w: World) => number };
@@ -139,4 +139,26 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false): Bot
   res.days = w.day; res.money = Math.round(w.money); res.bankrupt = w.over === "bankrupt"; res.score = w.best.score; res.jams = w.flags.jams ?? 0; res.diverted = diverted;
   res.stuck = w.planes.filter((p) => p.wait > 30).length;
   return res;
+}
+
+/** A finished, busy airport for the menu and for pictures. */
+export function demoWorld(seed = 3, hour = 17.4, warm = 240): World {
+  const w = createWorld({ seed, mode: "sandbox", diff: "relaxed", events: false });
+  for (const s of PLAN) s.run(w);
+  w.rep = 88;
+  const inf = infra(w);
+  for (let i = 0; i < 90; i++) {
+    const c = makeOffer(w);
+    if (!c) break;
+    const size = PLANES[c.cls].stand;
+    let stands = 0;
+    for (const s of inf.stands.values()) if (s.size === size || (size > 0 && s.size === size + 1)) stands++;
+    const flights = w.contracts.filter((x) => x.active && PLANES[x.cls].stand === size).reduce((s, x) => s + x.slots.length, 0);
+    if (!blockers(w, c).length && flights + c.slots.length <= stands * 5) acceptContract(w, c.id); else declineOffer(w, c.id);
+  }
+  w.time = Math.max(0, hour * HOUR - warm);
+  w.flights = []; w.genDay = 0;
+  for (let i = 0; i < warm / DT; i++) step(w, DT);
+  w.notices = []; w.outbox = []; w.tut = 99;
+  return w;
 }
