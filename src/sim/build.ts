@@ -1,6 +1,6 @@
 import { BDEF, LAND_PRICE, TREE_COST, type BDef } from "./defs";
 import { W, H, BW, BH, ROAD_Y, S_BUILDING, S_FLOOR, S_NONE, S_RUNWAY, S_STAND, S_TAXI, S_APRON, S_ROAD, T_GRASS, T_TREES, T_WATER, type Building } from "./types";
-import { footprint, idx, inMap, ownedAt, pay, type World } from "./world";
+import { footprint, idx, inMap, note, ownedAt, pay, type World } from "./world";
 
 export type Why = "" | "land" | "water" | "occupied" | "money" | "locked" | "short" | "max" | "busy";
 export interface Check { ok: boolean; why: Why; cost: number; tiles: number[]; trees: number[] }
@@ -83,6 +83,11 @@ export function placeRunway(w: World, type: string, x0: number, y0: number, x1: 
   pay(w, "build", c.cost, false);
   w.undo.push({ ids: [b.id], tiles: [], trees: c.trees, cost: c.cost, day: w.day });
   w.flags["built_" + type] = (w.flags["built_" + type] ?? 0) + 1;
+  // the tower decides how many runways are in use: say so when this one is one too many
+  let runways = 0, tower = 0;
+  for (const o of w.b.values()) { if (o.type.startsWith("runway")) runways++; else if (o.type === "tower") tower = Math.max(tower, o.level); }
+  const inUse = tower >= 3 ? 6 : tower === 2 ? 2 : 1;
+  if (runways > inUse) note(w, tower >= 2 ? "n.rwtower2" : "n.rwtower1", "bad");
   return b;
 }
 
