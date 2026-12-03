@@ -39,7 +39,7 @@ const RW = (type: string, x0: number, x1: number, tier: number): Step => ({
 });
 const RW2 = (x0: number, y: number, x1: number, tier: number): Step => ({
   tier, name: `second runway ${x0}-${x1}`,
-  run: (w) => [...w.b.values()].some((b) => BDEF[b.type].tool === "runway" && b.y === y) || !!placeRunway(w, "runway", x0, y, x1, y),
+  run: (w) => (globalThis as any).process?.env?.EXP?.includes("noRw2") || [...w.b.values()].some((b) => BDEF[b.type].tool === "runway" && b.y === y) || !!placeRunway(w, "runway", x0, y, x1, y),
   cost: (w) => checkRunway(w, "runway", x0, y, x1, y).cost,
 });
 const LAND = (bx: number, by: number, tier: number): Step => ({

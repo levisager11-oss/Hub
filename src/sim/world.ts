@@ -8,6 +8,8 @@ import { BDEF, DIFFS } from "./defs";
 export interface Outbox { type: "ach" | "score" | "event"; id: string; n?: number }
 export interface UndoEntry { ids: number[]; tiles: number[]; trees: number[]; cost: number; day: number }
 
+/** Single-lane taxiway stretches: tile → corridor id (0 = junction, apron, runway), place along it, and sizes. */
+export interface Corridors { rev: number; id: Int32Array; pos: Int32Array; size: number[]; entries: Map<number, number[]> }
 export interface StandInfo { entry: number; gate: number; bridge: boolean; near: number; nearDist: number; cargo: boolean; cx: number; cy: number; size: number }
 export interface RunwayInfo { id: number; horiz: boolean; x: number; y: number; len: number; grass: boolean }
 export interface Infra {
@@ -56,7 +58,7 @@ export interface World {
   offerT: number;
   dailyResult?: { pax: number; ontime: number; sat: number; score: number };
   /** not saved: last approach clearance per runway, generated day, cars and trucks for show */
-  rt: { clearT?: number; appr: Record<number, number>; depWait: Record<number, number>; lastArr: Record<number, boolean>; reach: Map<string, boolean>; reachRev: number };
+  rt: { clearT?: number; appr: Record<number, number>; depWait: Record<number, number>; lastArr: Record<number, boolean>; reach: Map<string, number>; reachRev: number; cor?: Corridors; jamNote?: number; xing?: Record<number, number[]>; xingT?: Record<number, number>; xWait?: Record<number, number> };
   /** the day flights were last made for */
   genDay: number;
 }

@@ -89,6 +89,17 @@ export interface Plane {
   /** runway roll: progress along the runway in tiles */
   roll: number;
   vis?: { smoke: number };
+  /** corridors (single-lane taxiway stretches) this plane has booked, with its direction and the last path index in each */
+  res?: { c: number; d: number; from: number; until: number }[];
+  /** the plane it waits for right now (0 = none) */
+  block?: number;
+  /** seconds held up by other planes on the ground, and the tile where that happened most */
+  jam?: number; jamAt?: number; jamMax?: number;
+  /** holding arrivals: the way to the stand they would like (booked by nobody yet), and the planned way from the runway */
+  want?: { c: number; d: number; from: number; until: number }[];
+  plan?: number[];
+  /** seconds spent in a knot that could not be untied by a new route */
+  knotT?: number;
 }
 
 export type FlightStatus = "scheduled" | "approach" | "holding" | "landed" | "atGate" | "boarding" | "departing" | "departed" | "diverted" | "cancelled";
@@ -119,6 +130,8 @@ export interface Flight {
   /** arrival passengers still to step off */
   toDeboard: number;
   delayMin: number;
+  /** when the plane was ready to leave its stand (not saved) */
+  ready?: number;
 }
 
 export type PaxStage =
