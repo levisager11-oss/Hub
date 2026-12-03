@@ -390,7 +390,7 @@ function endDay(w: World) {
     w.over = "daily";
     w.outbox.push({ type: "score", id: "daily", n: sc });
     unlock(w, "daily-done");
-    if (sc >= 6000) unlock(w, "daily-gold");
+    if (sc >= 8000) unlock(w, "daily-gold");
     stat(w, "daily-done");
     return;
   }

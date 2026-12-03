@@ -99,8 +99,8 @@ export function starter(w: World) {
 
 export interface BotResult { diff: Diff; tierDay: number[]; days: number; money: number; minMoney: number; bankrupt: boolean; lastPax: number; lastSat: number; lastOnTime: number; score: number; jams: number; diverted: number; stuck: number; log: string[] }
 
-export function runBot(diff: Diff, days: number, seed = 5, verbose = false, probe?: (w: World) => void): BotResult {
-  const w = createWorld({ seed, mode: "career", diff });
+export function runBot(diff: Diff, days: number, seed = 5, verbose = false, probe?: (w: World) => void, mode: "career" | "daily" = "career"): BotResult {
+  const w = createWorld({ seed, mode, diff });
   const res: BotResult = { diff, tierDay: [1], days: 0, money: 0, minMoney: w.money, bankrupt: false, lastPax: 0, lastSat: 0, lastOnTime: 0, score: 0, jams: 0, diverted: 0, stuck: 0, log: [] };
   let pi = 0, tick = 0, lastDay = 1, diverted = 0;
   while (w.day <= days && !w.over) {

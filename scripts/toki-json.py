@@ -22,7 +22,7 @@ A=[
 ("cargo-king","📦","Cargo king","Frachtkönig","Handle 10 cargo flights in one day.","Fertige 10 Frachtflüge an einem Tag ab."),
 ("happy-crowd","😊","Happy crowd","Zufriedene Menge","A day with 500 or more passengers and 88% satisfaction.","Ein Tag mit mindestens 500 Passagieren und 88% Zufriedenheit."),
 ("daily-done","📅","Daily flyer","Tagesflieger","Finish a daily challenge.","Schliesse eine Tagesaufgabe ab."),
-("daily-gold","🥇","Golden day","Goldener Tag","Score 6,000 points or more in a daily challenge.","Hole mindestens 6000 Punkte in einer Tagesaufgabe."),
+("daily-gold","🥇","Golden day","Goldener Tag","Score 8,000 points or more in a daily challenge.","Hole mindestens 8000 Punkte in einer Tagesaufgabe."),
 ("hard-regional","💪","The hard way","Auf die harte Tour","Reach the regional airport tier on hard.","Erreiche die Stufe Regionalflughafen auf Schwer."),
 ("hard-major","🔥","Iron nerves","Eiserne Nerven","Reach the major hub tier on hard.","Erreiche die Stufe Grosses Drehkreuz auf Schwer."),
 ("two-runways","🛣️","Parallel","Parallelbetrieb","Run two paved runways.","Betreibe zwei befestigte Pisten."),
