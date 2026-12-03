@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import toki from "../toki.json";
 import { TEXTS } from "../src/i18n";
 import { ACHIEVEMENTS, BUILDINGS, TIERS } from "../src/sim/defs";
 
@@ -22,7 +22,7 @@ describe("texts", () => {
 });
 
 describe("toki.json", () => {
-  const j = JSON.parse(readFileSync("toki.json", "utf8"));
+  const j = toki;
   it("keeps to Toki's limits", () => {
     expect(j.slug).toBe("hub");
     expect([...j.description].length).toBeLessThanOrEqual(1000);
@@ -43,6 +43,6 @@ describe("toki.json", () => {
   it("lists exactly the achievements and boards the game sends", () => {
     expect(j.achievements.map((a: { id: string }) => a.id).sort()).toEqual([...ACHIEVEMENTS].sort());
     expect(j.boards.map((b: { id: string }) => b.id).sort()).toEqual(["", "daily", "flights-day", "hard", "pax-day"]);
-    expect(j.boards.find((b: { id: string }) => b.id === "daily").day_list).toBe(true);
+    expect(j.boards.find((b: { id: string }) => b.id === "daily")?.day_list).toBe(true);
   });
 });
