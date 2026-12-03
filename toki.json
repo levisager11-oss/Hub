@@ -1,0 +1,285 @@
+{
+  "title": "Hub",
+  "slug": "hub",
+  "description": "Build an airport that works. Hub is an airport builder seen from above: you lay out runways, taxiways and stands tile by tile, put together a terminal from modules (check-in, security, gates, baggage claim, shops) and connect it to the road. Then you sign contracts with airlines and watch what you built come alive: planes land, taxi, get fuel and bags, passengers walk through your terminal as tiny people, queue, shop and board.\n\nEvery choice shows: a single taxiway jams, a short security line saves the morning rush, a second runway doubles your traffic. Day and night, rain, fog, snow and storms keep you busy, and airlines get moody when their flights are late.\n\nThree ways to play: Career (from a grass strip to a mega hub over seven tiers, on relaxed, normal or hard), Sandbox (unlimited money, everything unlocked) and the Daily challenge (the same map and offers for everyone, three days to get the best score). Made for phones and big screens, in English and German.",
+  "description_de": "Bau einen Flughafen, der funktioniert. Hub ist ein Aufbauspiel von oben: Du legst Pisten, Rollwege und Standplätze Feld für Feld an, setzt ein Terminal aus Modulen zusammen (Check-in, Kontrolle, Gates, Gepäckausgabe, Läden) und schliesst es an die Strasse an. Dann holst du Airlines mit Verträgen und siehst zu, wie alles lebendig wird: Flugzeuge landen, rollen und tanken, Passagiere laufen als winzige Figuren durchs Terminal, stehen an, kaufen ein und steigen ein.\n\nJede Entscheidung zeigt sich: Ein einzelner Rollweg staut sich, eine zweite Piste verdoppelt den Verkehr. Tag und Nacht, Regen, Nebel, Schnee und Gewitter halten dich auf Trab, und Airlines werden launisch, wenn ihre Flüge zu spät sind.\n\nDrei Spielarten: Karriere (von der Graspiste zum Mega-Drehkreuz in sieben Stufen; entspannt, normal oder schwer), Sandkasten (unbegrenzt Geld, alles frei) und die Tagesaufgabe (gleiche Karte für alle, drei Tage für die beste Punktzahl). Für Handy und grosse Bildschirme, deutsch und englisch.",
+  "controls": "Mouse: drag to move the map, wheel to zoom. Pick something in Build and click to place it; drag to draw runways, taxiways, roads and floors. Right-click or Esc cancels, R rotates, B is the bulldozer, Ctrl+Z undoes, Space pauses, 1 to 3 set the speed.\nTouch: drag to move, pinch to zoom. Tap or drag to plan, then tap Build to confirm. Tap planes and buildings to see what they are doing.",
+  "controls_de": "Maus: Ziehen bewegt die Karte, das Mausrad zoomt. Wähle etwas unter Bauen und klicke zum Platzieren; ziehe für Pisten, Rollwege, Strassen und Böden. Rechtsklick oder Esc bricht ab, R dreht, B ist der Abrissbagger, Strg+Z macht rückgängig, Leertaste pausiert, 1 bis 3 stellen das Tempo ein.\nTouch: Ziehen bewegt, zwei Finger zoomen. Tippe oder ziehe zum Planen und bestätige mit „Bauen“. Tippe Flugzeuge und Gebäude an, um zu sehen, was sie tun.",
+  "category": "strategy",
+  "engine": "TypeScript",
+  "version": "1.0",
+  "update_title": "Hub opens",
+  "notes": "- Build your own airport from a grass strip to a mega hub\n- Career on three difficulties, sandbox and a daily challenge\n- Day and night, weather, airlines with contracts, passengers you can watch\n- 28 achievements and five high-score lists",
+  "score_order": "high",
+  "score_format": "points",
+  "folder": "dist",
+  "cover_image": "toki/cover.jpg",
+  "screenshots": [
+    "toki/shot-1.jpg",
+    "toki/shot-2.jpg",
+    "toki/shot-3.jpg",
+    "toki/shot-4.jpg"
+  ],
+  "achievements": [
+    {
+      "id": "first-landing",
+      "name": "First landing",
+      "name_de": "Erste Landung",
+      "description": "The first plane lands at your airfield.",
+      "description_de": "Das erste Flugzeug landet auf deinem Flugplatz.",
+      "icon": "🛬"
+    },
+    {
+      "id": "first-contract",
+      "name": "Signed",
+      "name_de": "Unterschrieben",
+      "description": "Sign your first contract with an airline.",
+      "description_de": "Schliesse deinen ersten Vertrag mit einer Airline ab.",
+      "icon": "🤝"
+    },
+    {
+      "id": "tier-aerodrome",
+      "name": "Aerodrome",
+      "name_de": "Flugplatz",
+      "description": "Grow your grass strip into an aerodrome.",
+      "description_de": "Mach aus deiner Graspiste einen Flugplatz.",
+      "icon": "🛩️"
+    },
+    {
+      "id": "tier-regional",
+      "name": "Regional airport",
+      "name_de": "Regionalflughafen",
+      "description": "Reach the regional airport tier.",
+      "description_de": "Erreiche die Stufe Regionalflughafen.",
+      "icon": "🏢"
+    },
+    {
+      "id": "tier-national",
+      "name": "National airport",
+      "name_de": "Landesflughafen",
+      "description": "Reach the national airport tier.",
+      "description_de": "Erreiche die Stufe Landesflughafen.",
+      "icon": "🏙️"
+    },
+    {
+      "id": "tier-international",
+      "name": "International airport",
+      "name_de": "Internationaler Flughafen",
+      "description": "Reach the international airport tier.",
+      "description_de": "Erreiche die Stufe Internationaler Flughafen.",
+      "icon": "🌍"
+    },
+    {
+      "id": "tier-major",
+      "name": "Major hub",
+      "name_de": "Grosses Drehkreuz",
+      "description": "Reach the major hub tier.",
+      "description_de": "Erreiche die Stufe Grosses Drehkreuz.",
+      "icon": "🌐"
+    },
+    {
+      "id": "tier-mega",
+      "name": "Mega hub",
+      "name_de": "Mega-Drehkreuz",
+      "description": "Reach the highest tier: mega hub.",
+      "description_de": "Erreiche die höchste Stufe: Mega-Drehkreuz.",
+      "icon": "👑"
+    },
+    {
+      "id": "first-jet",
+      "name": "Jet age",
+      "name_de": "Düsenzeitalter",
+      "description": "Welcome your first jet.",
+      "description_de": "Empfange deinen ersten Jet.",
+      "icon": "✈️"
+    },
+    {
+      "id": "first-widebody",
+      "name": "Wide load",
+      "name_de": "Grossraum",
+      "description": "Welcome your first wide-body plane.",
+      "description_de": "Empfange dein erstes Grossraumflugzeug.",
+      "icon": "🛫"
+    },
+    {
+      "id": "first-jumbo",
+      "name": "Jumbo",
+      "name_de": "Jumbo",
+      "description": "Welcome your first jumbo.",
+      "description_de": "Empfange deinen ersten Jumbo.",
+      "icon": "🐘"
+    },
+    {
+      "id": "perfect-day",
+      "name": "Like clockwork",
+      "name_de": "Wie ein Uhrwerk",
+      "description": "A day with 10 or more flights, all on time and none diverted.",
+      "description_de": "Ein Tag mit mindestens 10 Flügen, alle pünktlich und keiner umgeleitet.",
+      "icon": "⏱️"
+    },
+    {
+      "id": "pax-1000",
+      "name": "A thousand travellers",
+      "name_de": "Tausend Reisende",
+      "description": "Handle 1,000 passengers in one day.",
+      "description_de": "Fertige 1000 Passagiere an einem Tag ab.",
+      "icon": "🧳"
+    },
+    {
+      "id": "pax-10000",
+      "name": "Ten thousand",
+      "name_de": "Zehntausend",
+      "description": "Handle 10,000 passengers in one day.",
+      "description_de": "Fertige 10'000 Passagiere an einem Tag ab.",
+      "icon": "🎒"
+    },
+    {
+      "id": "pax-25000",
+      "name": "A city on the move",
+      "name_de": "Eine Stadt unterwegs",
+      "description": "Handle 25,000 passengers in one day.",
+      "description_de": "Fertige 25'000 Passagiere an einem Tag ab.",
+      "icon": "🏟️"
+    },
+    {
+      "id": "night-owl",
+      "name": "Night owl",
+      "name_de": "Nachteule",
+      "description": "Land a plane between 11 pm and 5 am.",
+      "description_de": "Lass ein Flugzeug zwischen 23 und 5 Uhr landen.",
+      "icon": "🌙"
+    },
+    {
+      "id": "storm-rider",
+      "name": "Storm rider",
+      "name_de": "Sturmfest",
+      "description": "Get through a stormy day with 5 or more flights and no diversion.",
+      "description_de": "Überstehe einen Gewittertag mit mindestens 5 Flügen ohne Umleitung.",
+      "icon": "⛈️"
+    },
+    {
+      "id": "full-house",
+      "name": "Full house",
+      "name_de": "Volles Haus",
+      "description": "Have a plane on every stand at the same time (8 stands or more).",
+      "description_de": "Auf jedem Standplatz steht gleichzeitig ein Flugzeug (mindestens 8 Standplätze).",
+      "icon": "🅿️"
+    },
+    {
+      "id": "cargo-king",
+      "name": "Cargo king",
+      "name_de": "Frachtkönig",
+      "description": "Handle 10 cargo flights in one day.",
+      "description_de": "Fertige 10 Frachtflüge an einem Tag ab.",
+      "icon": "📦"
+    },
+    {
+      "id": "happy-crowd",
+      "name": "Happy crowd",
+      "name_de": "Zufriedene Menge",
+      "description": "A day with 500 or more passengers and 88% satisfaction.",
+      "description_de": "Ein Tag mit mindestens 500 Passagieren und 88% Zufriedenheit.",
+      "icon": "😊"
+    },
+    {
+      "id": "daily-done",
+      "name": "Daily flyer",
+      "name_de": "Tagesflieger",
+      "description": "Finish a daily challenge.",
+      "description_de": "Schliesse eine Tagesaufgabe ab.",
+      "icon": "📅"
+    },
+    {
+      "id": "daily-gold",
+      "name": "Golden day",
+      "name_de": "Goldener Tag",
+      "description": "Score 6,000 points or more in a daily challenge.",
+      "description_de": "Hole mindestens 6000 Punkte in einer Tagesaufgabe.",
+      "icon": "🥇"
+    },
+    {
+      "id": "hard-regional",
+      "name": "The hard way",
+      "name_de": "Auf die harte Tour",
+      "description": "Reach the regional airport tier on hard.",
+      "description_de": "Erreiche die Stufe Regionalflughafen auf Schwer.",
+      "icon": "💪"
+    },
+    {
+      "id": "hard-major",
+      "name": "Iron nerves",
+      "name_de": "Eiserne Nerven",
+      "description": "Reach the major hub tier on hard.",
+      "description_de": "Erreiche die Stufe Grosses Drehkreuz auf Schwer.",
+      "icon": "🔥"
+    },
+    {
+      "id": "two-runways",
+      "name": "Parallel",
+      "name_de": "Parallelbetrieb",
+      "description": "Run two paved runways.",
+      "description_de": "Betreibe zwei befestigte Pisten.",
+      "icon": "🛣️"
+    },
+    {
+      "id": "shopping-mile",
+      "name": "Shopping mile",
+      "name_de": "Einkaufsmeile",
+      "description": "Earn $5,000 from shops and cafes in one day.",
+      "description_de": "Verdiene an einem Tag $5000 mit Läden und Cafés.",
+      "icon": "🛍️"
+    },
+    {
+      "id": "debt-free",
+      "name": "Debt free",
+      "name_de": "Schuldenfrei",
+      "description": "Pay back loans of $20,000 or more in full.",
+      "description_de": "Zahle Kredite von mindestens $20'000 ganz zurück.",
+      "icon": "💸"
+    },
+    {
+      "id": "no-diversions",
+      "name": "Nobody turned away",
+      "name_de": "Niemand abgewiesen",
+      "description": "Seven days in a row without a diverted flight.",
+      "description_de": "Sieben Tage in Folge ohne umgeleiteten Flug.",
+      "icon": "🧭"
+    }
+  ],
+  "boards": [
+    {
+      "id": "",
+      "name": "Airport score",
+      "name_de": "Flughafen-Punkte"
+    },
+    {
+      "id": "daily",
+      "name": "Daily challenge",
+      "name_de": "Tagesaufgabe",
+      "score_order": "high",
+      "score_format": "points",
+      "day_list": true
+    },
+    {
+      "id": "hard",
+      "name": "Hard career",
+      "name_de": "Karriere auf Schwer",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "pax-day",
+      "name": "Passengers in one day",
+      "name_de": "Passagiere an einem Tag",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "flights-day",
+      "name": "Flights in one day",
+      "name_de": "Flüge an einem Tag",
+      "score_order": "high",
+      "score_format": "points"
+    }
+  ]
+}

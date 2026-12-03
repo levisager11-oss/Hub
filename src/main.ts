@@ -40,4 +40,4 @@ startLoop();
 setTimeout(() => { startDemo(); }, 30);
 
 // for tests and pictures
-(window as unknown as { hub: unknown }).hub = { app, startGame, enterWorld, setTool, demoWorld, runBot, step, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };
+(window as unknown as { hub: unknown }).hub = { app, store, startGame, enterWorld, setTool, demoWorld, runBot, step, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };
