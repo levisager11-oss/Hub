@@ -56,7 +56,7 @@ export interface World {
   offerT: number;
   dailyResult?: { pax: number; ontime: number; sat: number; score: number };
   /** not saved: last approach clearance per runway, generated day, cars and trucks for show */
-  rt: { appr: Record<number, number>; reach: Map<string, boolean>; reachRev: number };
+  rt: { appr: Record<number, number>; depWait: Record<number, number>; lastArr: Record<number, boolean>; reach: Map<string, boolean>; reachRev: number };
   /** the day flights were last made for */
   genDay: number;
 }
@@ -83,7 +83,7 @@ export function createWorld(o: NewGame): World {
     events: [], notices: [], ach: [], outbox: [], best: { score: 0, paxDay: 0, points: 0, flightsDay: 0 }, flags: {},
     rng: new Rng(o.seed ^ 0x9e3779b9), rev: 1, undo: [], occ: new Int32Array(W * H), rwLock: new Map(), infra: null, over: "", tut: 0,
     dailyKey: o.dailyKey ?? "", eventsOn: o.events ?? true, played: 0, offerT: 4,
-    rt: { appr: {}, reach: new Map(), reachRev: 0 }, genDay: 0,
+    rt: { appr: {}, depWait: {}, lastArr: {}, reach: new Map(), reachRev: 0 }, genDay: 0,
   };
   genMap(w, o.map ?? "meadow");
   if (o.mode === "sandbox") { w.money = 5_000_000; w.tier = 7; for (let i = 0; i < w.owned.length; i++) if (Math.floor(i / BW) < BH - 0) w.owned[i] = 1; }

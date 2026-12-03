@@ -93,7 +93,7 @@ export function starter(w: World) {
 
 export interface BotResult { diff: Diff; tierDay: number[]; days: number; money: number; minMoney: number; bankrupt: boolean; lastPax: number; lastSat: number; lastOnTime: number; score: number; jams: number; diverted: number; stuck: number; log: string[] }
 
-export function runBot(diff: Diff, days: number, seed = 5, verbose = false): BotResult {
+export function runBot(diff: Diff, days: number, seed = 5, verbose = false, probe?: (w: World) => void): BotResult {
   const w = createWorld({ seed, mode: "career", diff });
   const res: BotResult = { diff, tierDay: [1], days: 0, money: 0, minMoney: w.money, bankrupt: false, lastPax: 0, lastSat: 0, lastOnTime: 0, score: 0, jams: 0, diverted: 0, stuck: 0, log: [] };
   let pi = 0, tick = 0, lastDay = 1, diverted = 0;
@@ -110,6 +110,7 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false): Bot
     }
     res.minMoney = Math.min(res.minMoney, w.money);
     if (tick % 45 !== 0) continue;
+    probe?.(w);
     // events: say yes when a stand is free
     for (let i = w.events.length - 1; i >= 0; i--) decide(w, i, 0);
     // build the next step when it is unlocked and there is money left over

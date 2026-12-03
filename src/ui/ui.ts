@@ -40,6 +40,11 @@ export function initUI(r: HTMLElement) {
   root = r;
   root.innerHTML = `<div id="top"></div><div id="stack"><div id="tutorial"></div><div id="event"></div><div id="toasts"></div></div><div id="card"></div><div id="toolbar"></div><div id="sheet"></div><nav id="nav"></nav><div id="modal"></div><div id="fps"></div>`;
   root.addEventListener("click", onClick);
+  root.addEventListener("pointerdown", onPointerDown);
+  root.addEventListener("pointerup", onPointerUp);
+  root.addEventListener("pointercancel", () => { downBtn = null; });
+  // the click that follows a tap we already acted on must not land on whatever is under the finger now
+  document.addEventListener("click", (e) => { if (performance.now() - touchActT < 600) { e.stopPropagation(); e.preventDefault(); } }, true);
   root.addEventListener("input", onInput);
   document.addEventListener("hub-escape", () => { if (st.panel) openPanel(""); });
   app.ui.changed = () => { st.tick = 99; };
@@ -59,9 +64,26 @@ export function initUI(r: HTMLElement) {
 const narrow = () => window.innerWidth < 760;
 
 // ---------- actions ----------
+// A finger tap acts when the finger lifts: some phones swallow the click that should follow
+// (a tap right after a quick drag on the map counts as "stopping the scroll").
+let downBtn: HTMLElement | null = null, downX = 0, downY = 0, touchActT = -1e9;
+function onPointerDown(e: PointerEvent) {
+  if (e.pointerType === "mouse") { downBtn = null; return; }
+  downBtn = (e.target as HTMLElement).closest<HTMLElement>("[data-a]"); downX = e.clientX; downY = e.clientY;
+}
+function onPointerUp(e: PointerEvent) {
+  const b = downBtn; downBtn = null;
+  if (!b || e.pointerType === "mouse" || !b.isConnected) return;
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 12) return;
+  if ((e.target as HTMLElement).closest<HTMLElement>("[data-a]") !== b) return;
+  touchActT = performance.now();
+  act(b);
+}
 function onClick(e: MouseEvent) {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
-  if (!b) return;
+  if (b) act(b);
+}
+function act(b: HTMLElement) {
   audio.unlock();
   const a = b.dataset.a!, v = b.dataset.v ?? "";
   const w = app.w;
@@ -247,7 +269,9 @@ function renderCard() {
 function renderTutorial(w: World) {
   if (w.tut > 8 || st.modal) { put("tutorial", ""); return; }
   const btn = w.tut === 0 ? `<button class="btn pri" data-a="tnext">${t("tu.next")}</button>` : w.tut === 7 ? "" : w.tut === 8 ? `<button class="btn pri" data-a="tnext">${t("tu.done")}</button>` : "";
-  put("tutorial", `<div class="tut"><span class="step">${Math.min(w.tut + 1, 9)}/9</span><p>${esc(t("tu." + w.tut))}</p><div class="row">${btn}${w.tut < 8 ? `<button class="btn ghost" data-a="tskip">${t("tu.skip")}</button>` : ""}</div></div>`);
+  const busy = app.tool.kind !== "none" || !!app.pending;
+  const row = busy && !btn ? "" : `<div class="row">${btn}${w.tut < 8 ? `<button class="btn ghost" data-a="tskip">${t("tu.skip")}</button>` : ""}</div>`;
+  put("tutorial", `<div class="tut${busy ? " mini" : ""}"><span class="step">${Math.min(w.tut + 1, 9)}/9</span><p>${esc(t("tu." + w.tut))}</p>${row}</div>`);
 }
 
 function renderEvent(w: World) {

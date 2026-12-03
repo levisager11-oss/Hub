@@ -188,16 +188,39 @@ function usableRunways(w: World, cls: PlaneClass): RunwayInfo[] {
   return all.filter((r) => allowed.has(r.id));
 }
 
-/** May another arrival start its approach to this runway now? Leaves gaps for departures. */
-function approachGap(w: World, rw: RunwayInfo): boolean {
+/** How long the plane that has the runway will still be on it, in seconds (a guess the tower works with). */
+function runwayEta(w: World, h: Plane): number {
+  const d = PLANES[h.cls];
+  const tt = 3.2 + h.cls * 0.28, acc = (2 * d.runway * 0.68) / (tt * tt);
+  const onRw = () => { let n = 0; for (let k = h.pi + 1; k < h.path.length && w.surf[h.path[k]] === S_RUNWAY; k++) n++; return n; };
+  switch (h.state) {
+    case "takeoff": return tt - h.speed / acc + 0.5;
+    case "lineup": return tt + 1.5 - h.t;
+    case "taxiOut": return (h.path.length - 1 - h.pi) / TAXI_SPEED + tt + 1.6;
+    case "landing": { const dec = (11 * 11 - TAXI_SPEED * TAXI_SPEED) / (2 * d.roll); return (h.speed - TAXI_SPEED) / dec + 2.2; }
+    case "taxiIn": return onRw() / TAXI_SPEED + 0.4 + h.wait;
+    default: return 99;
+  }
+}
+/** May another arrival start its approach to this runway now? The tower takes turns: after a landing, a waiting departure goes first. */
+function approachGap(w: World, rw: RunwayInfo, apT: number): boolean {
+  const now = clock(w);
   const last = w.rt.appr[rw.id] ?? -99;
-  let waiting = false;
-  for (const p of w.planes) if (p.runway === rw.id && (p.state === "taxiOut" || p.state === "lineup" || p.state === "pushback")) { waiting = true; break; }
-  let sep = waiting ? 11 : 5.5;
+  let sep = 4.5;
   if (w.weather === "fog" && !infra(w).ils) sep *= 2.2;
   else if (w.weather === "storm") sep *= 1.6;
   else if (w.weather === "snow") sep *= 1.3;
-  return clock(w) - last >= sep;
+  if (now - last < sep) return false;
+  // a departure is waiting at the runway and the last one in was an arrival: its turn
+  if (w.rt.lastArr[rw.id] && now - (w.rt.depWait[rw.id] ?? -99) < 0.6) return false;
+  // another one is still on final for this runway: wait until it is nearly down
+  for (const o of w.planes) if (o.runway === rw.id && o.state === "approach" && o.t > 1.5) return false;
+  const holder = w.rwLock.get(rw.id);
+  if (holder) {
+    const h = w.planes.find((p) => p.id === holder);
+    if (h && runwayEta(w, h) > apT - 2.5) return false;
+  }
+  return true;
 }
 
 function newPlane(w: World, f: Flight): Plane {
@@ -219,15 +242,16 @@ function holdFix(rw: RunwayInfo, dir: number): [number, number] {
 }
 
 function tryClear(w: World, f: Flight, p: Plane): boolean {
-  const rws = usableRunways(w, f.cls).filter((r) => approachGap(w, r) || p.emergency);
+  const apT = p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20 ? APPROACH_T : 5;
+  const rws = usableRunways(w, f.cls).filter((r) => approachGap(w, r, apT) || p.emergency);
   if (!rws.length) return false;
   const pick = pickStand(w, f, rws);
   if (!pick) return false;
   pick.stand.plane = p.id;
   p.stand = pick.stand.id; p.runway = pick.rw.id; p.dir = runwayDir(w, pick.rw);
   f.stand = pick.stand.id;
-  w.rt.appr[pick.rw.id] = clock(w);
-  p.state = "approach"; p.t = p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20 ? APPROACH_T : 5;
+  w.rt.appr[pick.rw.id] = clock(w); w.rt.lastArr[pick.rw.id] = true;
+  p.state = "approach"; p.t = apT;
   if (p.t === APPROACH_T) {
     const [x, y] = glide(pick.rw, p.dir, APPROACH_T); p.x = x; p.y = y; p.hdg = runwayHdg(pick.rw, p.dir);
   }
@@ -259,6 +283,7 @@ function tryLock(w: World, rwId: number, p: Plane, need: number): boolean {
   if (holder) return false;
   for (const o of w.planes) if (o !== p && o.runway === rwId && o.state === "approach" && o.t < need) return false;
   w.rwLock.set(rwId, p.id);
+  if (need > 50) w.rt.lastArr[rwId] = false;
   return true;
 }
 function unlockRw(w: World, rwId: number, p: Plane) { if (w.rwLock.get(rwId) === p.id) w.rwLock.delete(rwId); }
@@ -308,7 +333,11 @@ function stepTaxi(w: World, p: Plane, dt: number): boolean {
   const curRw = w.surf[cur] === S_RUNWAY ? w.obj[cur] : 0;
   let free = true;
   if (nextRw) {
-    if (nextRw !== curRw || w.rwLock.get(nextRw) !== p.id) free = tryLock(w, nextRw, p, nextRw === p.runway && p.state === "taxiOut" ? 6.5 : 3.5);
+    if (nextRw !== curRw || w.rwLock.get(nextRw) !== p.id) {
+      const dep = nextRw === p.runway && p.state === "taxiOut";
+      free = tryLock(w, nextRw, p, dep ? 99 : 3.5);
+      if (!free && dep) w.rt.depWait[nextRw] = clock(w);
+    }
   } else if (w.occ[next] && w.occ[next] !== p.id && p.ghost <= 0) free = false;
   if (!free) {
     p.wait += dt; p.delay += dt;
@@ -379,7 +408,7 @@ export function stepFlights(w: World, dt: number) {
         chase(p, gx, gy, 22, dt);
         if (Math.hypot(gx - p.x, gy - p.y) < 1.5) turnTo(p, runwayHdg(rw, p.dir), dt * 6);
         p.alt = Math.max(0, p.t * APPROACH_V * 0.055);
-        if (p.t <= 3 && w.rwLock.get(rw.id) !== p.id) {
+        if (p.t <= 2 && w.rwLock.get(rw.id) !== p.id) {
           const holder = w.rwLock.get(rw.id);
           if (holder) {
             // runway still busy: go around
@@ -497,8 +526,8 @@ export function stepFlights(w: World, dt: number) {
         if (stepTaxi(w, p, dt)) {
           const rw = runwayOf(w, p.runway);
           if (!rw) { p.state = "gone"; release(w, p); break; }
-          if (tryLock(w, rw.id, p, 6.5)) { p.state = "lineup"; p.t = 0; release(w, p); }
-          else { p.wait += dt; p.delay += dt; }
+          if (tryLock(w, rw.id, p, 99)) { p.state = "lineup"; p.t = 0; release(w, p); }
+          else { p.wait += dt; p.delay += dt; w.rt.depWait[rw.id] = clock(w); }
         }
         break;
       }

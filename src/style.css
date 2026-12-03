@@ -95,7 +95,7 @@ p { margin: 4px 0; }
 .btn.big { min-height: 46px; padding: 0 22px; font-size: 16px; }
 @media (hover: hover) { .btn:hover:not(.off) { filter: brightness(1.12); } }
 .seg { display: flex; background: rgba(0, 0, 0, 0.3); border-radius: 10px; padding: 3px; gap: 2px; border: 1px solid var(--line); }
-.seg button { flex: 1; min-height: 34px; padding: 0 8px; border-radius: 8px; font-weight: 700; font-size: 13px; color: var(--dim); }
+.seg button { flex: 1; min-height: 34px; padding: 0 6px; white-space: nowrap; border-radius: 8px; font-weight: 700; font-size: 13px; color: var(--dim); }
 .seg button.on { background: var(--sign); color: var(--sign-ink); }
 .x { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--dim); flex: none; }
 @media (hover: hover) { .x:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); } }
@@ -137,7 +137,8 @@ p { margin: 4px 0; }
 .sheet { display: flex; flex-direction: column; max-height: 100%; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45); overflow: hidden; }
 .shead { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--line); min-height: 46px; flex: none; }
 .shead > b { font-size: 16px; font-weight: 800; }
-.tabs { display: flex; gap: 2px; flex: 1; justify-content: flex-end; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs > :first-child { margin-left: auto; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { padding: 0 10px; height: 32px; border-radius: 8px; font-weight: 700; font-size: 13px; color: var(--dim); white-space: nowrap; }
 .tabs button.on { background: var(--sign); color: var(--sign-ink); }
@@ -146,6 +147,7 @@ p { margin: 4px 0; }
 .scroll { overflow-y: auto; padding: 10px 14px 14px; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .scroll > h3:first-child { margin-top: 2px; }
 @media (max-width: 759px) {
+  #ui.has-sheet #tutorial { display: none; }
   #sheet { left: 0; right: 0; top: auto; width: auto; bottom: calc(var(--nav-h) + var(--sb)); max-height: min(66%, calc(100% - 52px - var(--nav-h))); justify-content: flex-end; }
   .sheet { border-radius: 16px 16px 0 0; border-bottom: 0; max-height: min(66vh, calc(100vh - 52px - var(--nav-h))); }
   #ui.has-sheet #toolbar, #ui.has-sheet #card { display: none; }
@@ -251,6 +253,9 @@ p { margin: 4px 0; }
   #top { height: 34px; top: calc(4px + var(--st)); } .tb { height: 34px; } .tb.sq { width: 34px; }
   #stack { top: calc(42px + var(--st)); width: min(330px, calc(100% - 12px - var(--rail))); }
   .tut, .evt { padding: 7px 9px; font-size: 12.5px; } .toast { padding: 5px 9px; font-size: 12px; }
+  #ui.has-sheet #tutorial { display: none; }
+  .tut .row { margin-top: 5px; } .tut .row .btn { min-height: 28px; height: 28px; padding: 0 10px; font-size: 12px; }
+  .tut.mini { padding: 5px 8px; font-size: 11.5px; opacity: 0.92; } .tut.mini .step { top: 5px; }
   #toolbar, #card { bottom: calc(6px + var(--sb)); }
   #sheet { left: auto; right: calc(4px + var(--sr)); top: calc(4px + var(--st)); bottom: calc(4px + var(--sb)); width: min(400px, calc(100% - var(--rail) - 12px)); max-height: none; justify-content: flex-start; }
   .sheet { border-radius: 14px; border-bottom: 1px solid var(--line); max-height: 100%; }
