@@ -58,7 +58,9 @@ export interface World {
   /** not saved: last approach clearance per runway, generated day, cars and trucks for show */
   rt: { clearT?: number; appr: Record<number, number>; depWait: Record<number, number>; lastArr: Record<number, boolean>; reach: Map<string, boolean>; reachRev: number;
     /** today's diverted flights by cause and where to look, the worst jam spot (tile, seconds), last late-flight note */
-    divWhy?: Record<string, number>; divAt?: Record<string, { x: number; y: number }>; jamT?: Map<number, number>; jamSpot?: { t: number; s: number }; lateNote?: number };
+    divWhy?: Record<string, number>; divAt?: Record<string, { x: number; y: number }>; jamT?: Map<number, number>; jamSpot?: { t: number; s: number }; lateNote?: number;
+    /** where planes slipped past each other today (tile -> times), the worst spot, and when planes last drove each way over a tile */
+    meetT?: Map<number, number>; meetSpot?: { t: number; n: number }; flow?: Float64Array; plans?: Map<number, number[]> };
   /** the day flights were last made for */
   genDay: number;
 }

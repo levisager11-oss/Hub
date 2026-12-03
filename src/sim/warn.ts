@@ -123,6 +123,9 @@ export function problems(w: World): Warn[] {
   const why = w.rt.divWhy ?? {};
   for (const k of Object.keys(why).sort((a, b) => why[b] - why[a])) if (why[k] > 0) out.push({ key: "pr.div." + k, args: { n: why[k] }, ...(w.rt.divAt?.[k] ?? {}) });
   const jam = w.rt.jamSpot;
+  // where planes had to slip past each other: the spot that needs a second taxiway most
+  const meet = w.rt.meetSpot;
+  if (meet && meet.n >= 3) out.push({ key: "pr.meet", args: { n: meet.n }, x: (meet.t % W) + 0.5, y: Math.floor(meet.t / W) + 0.5 });
   if (jam && jam.s >= 40) out.push({ key: "pr.jam", args: { n: Math.round(jam.s) }, x: (jam.t % W) + 0.5, y: Math.floor(jam.t / W) + 0.5 });
   if (inf.runways.length && inf.runways.every((r) => r.grass) && w.contracts.some((c) => c.active && c.slots.some((h) => h >= 21 || h < 6))) {
     const rw = inf.runways[0];

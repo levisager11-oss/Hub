@@ -344,7 +344,7 @@ function endDay(w: World) {
   w.flights = w.flights.filter((f) => f.status !== "cancelled" || f.spawned > 0);
 
   // a new day: the problems list starts over
-  w.rt.divWhy = {}; w.rt.divAt = {}; w.rt.jamT = new Map(); w.rt.jamSpot = undefined;
+  w.rt.divWhy = {}; w.rt.divAt = {}; w.rt.jamT = new Map(); w.rt.jamSpot = undefined; w.rt.meetT = new Map(); w.rt.meetSpot = undefined;
   // records
   w.history.push(s);
   if (w.history.length > 30) w.history.shift();

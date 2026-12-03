@@ -93,6 +93,10 @@ export interface Plane {
   why?: string; holdT?: number;
   /** seconds held up on the taxiways by other planes, and the tile where that was worst */
   jam?: number; jamAt?: number; jamMax?: number;
+  /** seconds waited at the stand for the way to clear */
+  standWait?: number;
+  /** seconds waited for an oncoming plane to pass by */
+  yieldT?: number;
 }
 
 export type FlightStatus = "scheduled" | "approach" | "holding" | "landed" | "atGate" | "boarding" | "departing" | "departed" | "diverted" | "cancelled";
