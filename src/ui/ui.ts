@@ -8,6 +8,7 @@ import { AIRLINES, BDEF, BUILDINGS, CITIES, CITIES_EN, DIFFS, PLANES, TIERS, typ
 import { bulldozeAt, unlocked, upgrade, upgradeCost } from "../sim/build";
 import { runwayFits } from "../sim/flights";
 import { servers } from "../sim/pax";
+import { problems, type Warn } from "../sim/warn";
 import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, declineOffer, decide, goalProgress, repayLoan, season, takeLoan, TIER_BONUS, type Band } from "../sim/sim";
 import { HOUR, type Building, type Contract, type Flight, type PlaneClass } from "../sim/types";
 import { clock, infra, type World } from "../sim/world";
@@ -124,7 +125,7 @@ function act(b: HTMLElement) {
     case "upgrade": if (w) { if (upgrade(w, app.sel)) { audio.play("build_place"); click = false; } else audio.play("ui_error"); } break;
     case "remove": if (w) { const bb = w.b.get(app.sel); if (bb) { const r = bulldozeAt(w, bb.x, bb.y); if (r >= 0) { audio.play("bulldoze"); click = false; if (r > 0) toast(t("refund", { n: money(r) })); app.sel = 0; } else { audio.play("ui_error"); toast(t("why.busy"), "bad"); } } } break;
     case "unsel": app.sel = app.selPlane = 0; break;
-    case "goto": flyTo(app.cam, Number(b.dataset.x), Number(b.dataset.y)); break;
+    case "goto": flyTo(app.cam, Number(b.dataset.x), Number(b.dataset.y)); if (b.closest(".probs") && window.innerWidth < 700) openPanel(""); break;
     case "modalok": st.modal = ""; renderModal(); break;
     case "overmenu": st.modal = ""; renderModal(); exitToMenu(); showMenu(); break;
     case "overkeep": st.modal = ""; st.dismissedOver = true; renderModal(); break;
@@ -203,9 +204,11 @@ function renderTool() {
   const d = tool.kind === "build" ? BDEF[tool.type] : null;
   let line = currentHint(), cls = "";
   if (p && !p.ok && p.why) { line = t("why." + p.why); cls = "bad"; }
+  // a warning gets its own line above the bar, so it is never cut short on a phone
+  const warn = p && p.ok && p.warn ? `<p class="pwarn" role="status">${esc(warnText(p.warn))}</p>` : "";
   const cost = p && p.cost > 0 ? money(p.cost) : d ? money(d.cost) + (d.tool !== "place" ? " " + t("tool.perTile") : "") : "";
   const label = app.pending ? t(app.pending.label === "remove" ? "tool.remove" : app.pending.label === "buy" ? "tool.buy" : "tool.done") : "";
-  put("toolbar", `<div class="pill">${img}<div class="ptext"><b>${esc(name)}${cost ? ` <em>${cost}</em>` : ""}</b><span class="${cls}">${esc(line)}</span></div>
+  put("toolbar", `${warn}<div class="pill">${img}<div class="ptext"><b>${esc(name)}${cost ? ` <em>${cost}</em>` : ""}</b><span class="${cls}">${esc(line)}</span></div>
     ${d?.rot ? `<button class="pb" data-a="rotate" aria-label="${t("tool.rotate")}">${icon("rotate")}<span>${t("tool.rotate")}</span></button>` : ""}
     ${app.pending ? `<button class="pb go ${app.pending.ok ? "" : "off"}" data-a="confirm">${icon("check")}<span>${label}</span></button>` : ""}
     <button class="pb" data-a="cancel" aria-label="${t("tool.cancel")}">${icon("x")}</button></div>`);
@@ -410,10 +413,19 @@ function goalsPanel(w: World): string {
   return sheet(t("nav.goals"), `<div class="big"><span>${t("go.class")}</span><b>${esc(tierName(w.tier))}</b></div>${goals}${today}${score}${rec}`);
 }
 
+/** A warning or problem as text: tier numbers become tier names, `what` a text of its own. */
+export function warnText(x: Warn): string {
+  const a: Record<string, string | number> = { ...(x.args ?? {}) };
+  if (typeof a.tier === "number") a.tier = tierName(a.tier);
+  if (typeof a.what === "string") a.what = t(a.what, { n: a.n ?? "" });
+  return t(x.key, a);
+}
 function viewPanel(w: World): string {
+  const pr = problems(w).slice(0, 6);
+  const probs = pr.length ? `<ul class="probs">${pr.map((x) => `<li><span>${esc(warnText(x))}</span>${x.x !== undefined ? `<button class="btn small" data-a="goto" data-x="${x.x}" data-y="${x.y}">${t("vw.show")}</button>` : ""}</li>`).join("")}</ul>` : `<p class="dim">${t("vw.noProblems")}</p>`;
   const legend = app.overlay ? `<p class="dim">${t("vw.legend" + app.overlay[0].toUpperCase() + app.overlay.slice(1))}</p>` : "";
   const log = w.notices.slice(-10).reverse().map((n) => `<p class="log ${n.kind}">${esc(noticeText(w, n))}</p>`).join("");
-  return sheet(t("nav.view"), `<h3>${t("vw.overlay")}</h3>${seg("overlay", app.overlay, [["", t("vw.none")], ["queue", t("vw.queue")], ["paths", t("vw.paths")], ["mood", t("vw.mood")]])}${legend}
+  return sheet(t("nav.view"), `<h3>${t("vw.problems")}</h3>${probs}<h3>${t("vw.overlay")}</h3>${seg("overlay", app.overlay, [["", t("vw.none")], ["queue", t("vw.queue")], ["paths", t("vw.paths")], ["mood", t("vw.mood")]])}${legend}
     <h3>${t("vw.inside")}</h3>${seg("inside", store.settings.inside, [["auto", t("vw.auto")], ["on", t("vw.always")], ["off", t("vw.never")]])}
     <h3>${t("vw.log")}</h3>${log || `<p class="dim">${t("vw.noLog")}</p>`}`);
 }

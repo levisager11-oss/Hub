@@ -56,7 +56,9 @@ export interface World {
   offerT: number;
   dailyResult?: { pax: number; ontime: number; sat: number; score: number };
   /** not saved: last approach clearance per runway, generated day, cars and trucks for show */
-  rt: { clearT?: number; appr: Record<number, number>; depWait: Record<number, number>; lastArr: Record<number, boolean>; reach: Map<string, boolean>; reachRev: number };
+  rt: { clearT?: number; appr: Record<number, number>; depWait: Record<number, number>; lastArr: Record<number, boolean>; reach: Map<string, boolean>; reachRev: number;
+    /** today's diverted flights by cause and where to look, the worst jam spot (tile, seconds), last late-flight note */
+    divWhy?: Record<string, number>; divAt?: Record<string, { x: number; y: number }>; jamT?: Map<number, number>; jamSpot?: { t: number; s: number }; lateNote?: number };
   /** the day flights were last made for */
   genDay: number;
 }

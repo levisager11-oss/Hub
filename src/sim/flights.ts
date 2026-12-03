@@ -272,12 +272,36 @@ function holdFix(rw: RunwayInfo, dir: number): [number, number] {
   return [tx - Math.cos(h) * 62 - Math.sin(h) * 12, ty - Math.sin(h) * 62 + Math.cos(h) * 12];
 }
 
+/** Why no runway takes this plane class now: closed for the night, closed by the tower level, or none long enough. */
+function noRunwayWhy(w: World, cls: PlaneClass): string {
+  const inf = infra(w), hour = w.time / HOUR;
+  const fit = inf.runways.filter((r) => runwayFits(r, cls));
+  if (!fit.length) return "short";
+  if (fit.every((r) => r.grass) && !(hour >= 5.5 && hour <= 21.5)) return "dark";
+  return "tower";
+}
+/** Where the player can look for a cause. */
+function whyAt(w: World, why: string, cls: PlaneClass): { x: number; y: number } | undefined {
+  const inf = infra(w);
+  const b = why === "tower" ? [...w.b.values()].find((x) => x.type === "tower") : why === "route" ? [...inf.stands.entries()].map(([id, s]) => s.size >= PLANES[cls].stand && w.b.get(id)).find((x) => x && !x.plane) || undefined : undefined;
+  if (b) return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const rw = inf.runways.find((r) => runwayFits(r, cls)) ?? inf.runways[0];
+  if (rw && why !== "stand") return { x: rw.horiz ? rw.x + rw.len / 2 : rw.x + 1, y: rw.horiz ? rw.y + 1 : rw.y + rw.len / 2 };
+  return undefined;
+}
 function tryClear(w: World, f: Flight, p: Plane): boolean {
   const apT = p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20 ? APPROACH_T : 5;
-  const rws = usableRunways(w, f.cls).filter((r) => approachGap(w, r, apT) || p.emergency);
-  if (!rws.length) return false;
+  const open = usableRunways(w, f.cls);
+  if (!open.length) { p.why = noRunwayWhy(w, f.cls); return false; }
+  const rws = open.filter((r) => approachGap(w, r, apT) || p.emergency);
+  if (!rws.length) { p.why = "busy"; return false; }
   const pick = pickStand(w, f, rws);
-  if (!pick) return false;
+  if (!pick) {
+    const need = PLANES[f.cls].stand;
+    p.why = [...infra(w).stands.entries()].some(([id, s]) => s.size >= need && !w.b.get(id)?.plane && s.entry >= 0) ? "route" : "stand";
+    return false;
+  }
+
   pick.stand.plane = p.id;
   p.stand = pick.stand.id; p.runway = pick.rw.id; p.dir = runwayDir(w, pick.rw);
   f.stand = pick.stand.id;
@@ -336,7 +360,11 @@ function divert(w: World, p: Plane, f: Flight) {
   if (D.penalty) pay(w, "penalty", PLANES[f.cls].fee * 0.6 * D.penalty, false);
   const c = w.contracts.find((c) => c.id === f.contract);
   if (c) c.mood = Math.max(0, c.mood - 10 * D.moodDrop);
-  note(w, "n.diverted", "bad", { no: f.no });
+  // say why, and where to look
+  const why = p.why ?? "busy", at = whyAt(w, why, f.cls);
+  note(w, "n.div." + why, "bad", { no: f.no }, at?.x, at?.y);
+  (w.rt.divWhy ??= {})[why] = (w.rt.divWhy[why] ?? 0) + 1;
+  if (at) (w.rt.divAt ??= {})[why] = at;
   w.flags.diverted = (w.flags.diverted ?? 0) + 1;
   flightGone(w, f);
 }
@@ -419,6 +447,14 @@ function stepTaxi(w: World, p: Plane, dt: number): boolean {
   } else if (w.occ[next] && w.occ[next] !== p.id && p.ghost <= 0) free = false;
   if (!free) {
     p.wait += dt; p.delay += dt;
+    if (!nextRw && w.occ[next] && w.occ[next] !== p.id) {
+      // held up by another plane on the taxiways: remember where, to tell the player
+      p.jam = (p.jam ?? 0) + dt;
+      if (p.wait > (p.jamMax ?? 0)) { p.jamMax = p.wait; p.jamAt = next; }
+      const m = (w.rt.jamT ??= new Map()), s = (m.get(next) ?? 0) + dt;
+      m.set(next, s);
+      if (!w.rt.jamSpot || s > w.rt.jamSpot.s || w.rt.jamSpot.t === next) w.rt.jamSpot = { t: next, s };
+    }
     if (p.wait > 6 && Math.floor(p.wait * 2) % 8 === 0 && !nextRw) {
       // look for a way around what is in the way
       const alt = findPath(w, cur, p.path[p.path.length - 1], p.runway, p.id, true);
@@ -478,7 +514,7 @@ export function stepFlights(w: World, dt: number) {
     const d = PLANES[p.cls];
     switch (p.state) {
       case "hold": {
-        p.t += dt; p.delay += dt;
+        p.t += dt; p.delay += dt; p.holdT = (p.holdT ?? 0) + dt;
         const rw = inf.runways.find((r) => runwayFits(r, p.cls)) ?? inf.runways[0];
         if (rw) {
           const [hx, hy] = holdFix(rw, runwayDir(w, rw));
@@ -600,7 +636,7 @@ export function stepFlights(w: World, dt: number) {
               // a grass strip has no lights: at night the plane waits for the morning, the taxiways are fine
               const dark = !usableRunways(w, p.cls).length && inf.runways.some((r) => r.grass && runwayFits(r, p.cls));
               if (dark) { if (!darkTold.has(p.id)) { darkTold.add(p.id); note(w, "n.dark", "info", { no: f.no }); } }
-              else if (Math.floor(p.t) % 20 === 0 && Math.floor(p.t - dt) % 20 !== 0) note(w, "n.noroute", "bad", { no: f.no });
+              else if (Math.floor(p.t) % 20 === 0 && Math.floor(p.t - dt) % 20 !== 0) { const b = w.b.get(p.stand); note(w, "n.noroute", "bad", { no: f.no }, b ? b.x + b.w / 2 : undefined, b ? b.y + b.h / 2 : undefined); }
             }
           } else p.delay += dt;
         }
@@ -687,6 +723,18 @@ function settle(w: World, f: Flight, p: Plane, fuelOk: boolean) {
     w.stats.paxOut += Math.min(f.paxOut, f.boarded * d.group);
   } else { w.stats.cargo++; earn(w, "cargo", d.fee * 0.9); }
   if (fuelOk) earn(w, "fuel", d.fuel * (w.flags.fuelDear ? 0.55 : 1));
+  if (!onTime && now - (w.rt.lateNote ?? -999) > 40) {
+    // tell the player what made the flight late, and where
+    if ((p.jam ?? 0) >= 6 && p.jamAt !== undefined) {
+      w.rt.lateNote = now;
+      const x = p.jamAt % W, y = (p.jamAt - x) / W;
+      note(w, "n.jam", "bad", { no: f.no }, x + 0.5, y + 0.5);
+    } else if ((p.holdT ?? 0) >= 10 && p.why) {
+      w.rt.lateNote = now;
+      const at = whyAt(w, p.why, f.cls);
+      note(w, "n.late." + p.why, "bad", { no: f.no }, at?.x, at?.y);
+    }
+  }
   if (c) {
     c.mood = Math.max(0, Math.min(100, c.mood + (onTime ? 1.6 : -3.2 * D.moodDrop)));
     if (!onTime && D.penalty) pay(w, "penalty", d.fee * 0.25 * D.penalty, false);
@@ -694,7 +742,7 @@ function settle(w: World, f: Flight, p: Plane, fuelOk: boolean) {
   w.rep = Math.max(0, Math.min(100, w.rep + (onTime ? 0.12 : -0.3 * D.moodDrop)));
   if (f.special === "medical") { earn(w, "landing", 1500); w.rep = Math.min(100, w.rep + 2); note(w, "n.medicalOk", "good"); }
   if (f.special === "vip" || f.special === "charter") earn(w, "landing", d.fee * 1.2);
-  void late; void p; void stat;
+  void late; void stat;
 }
 
 export { TAXI_SPEED };

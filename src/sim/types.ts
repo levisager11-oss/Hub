@@ -89,6 +89,10 @@ export interface Plane {
   /** runway roll: progress along the runway in tiles */
   roll: number;
   vis?: { smoke: number };
+  /** why it is not cleared to land right now (busy, stand, route, tower, dark, short), and seconds spent in the air waiting */
+  why?: string; holdT?: number;
+  /** seconds held up on the taxiways by other planes, and the tile where that was worst */
+  jam?: number; jamAt?: number; jamMax?: number;
 }
 
 export type FlightStatus = "scheduled" | "approach" | "holding" | "landed" | "atGate" | "boarding" | "departing" | "departed" | "diverted" | "cancelled";

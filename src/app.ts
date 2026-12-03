@@ -5,6 +5,7 @@ import { newCam, panBy, stepCam, toWorld, zoomAt, flyTo, type Cam } from "./rend
 import { clearGroundCache } from "./render/ground";
 import { fx, planeAt, render, type Ghost, type Overlay, type RenderOpts } from "./render/renderer";
 import { BDEF, PLANES } from "./sim/defs";
+import { warnPaint, warnPlace, warnRunway, type Warn } from "./sim/warn";
 import { bulldozeAt, buyLand, canBuyLand, checkPaint, checkPlace, checkRunway, landPrice, lineTiles, paint, place, placeRunway, rectTiles, undo, unlocked, type Why } from "./sim/build";
 import { missingFor } from "./sim/flights";
 import { blockers, makeOffer, step } from "./sim/sim";
@@ -16,7 +17,7 @@ import { toki } from "./toki";
 import { hashStr } from "./sim/rng";
 
 export type ToolKind = "none" | "build" | "bulldoze" | "land";
-export interface Pending { ghost: Ghost; cost: number; why: Why | ""; ok: boolean; label: "done" | "remove" | "buy"; apply: () => boolean }
+export interface Pending { ghost: Ghost; cost: number; why: Why | ""; ok: boolean; label: "done" | "remove" | "buy"; apply: () => boolean; warn?: Warn | null }
 
 export const SPEEDS = [1, 3, 8];
 
@@ -137,7 +138,7 @@ function placeAt(wx: number, wy: number): Pending {
   const [fw, fh] = footprint(type, rot);
   const x = Math.round(wx - fw / 2), y = Math.round(wy - fh / 2);
   const c = checkPlace(w, type, x, y, rot);
-  return { ghost: { kind: "place", type, x, y, w: fw, h: fh, rot, ok: c.ok }, cost: c.cost, why: c.why, ok: c.ok, label: "done", apply: () => !!place(w, type, x, y, rot) };
+  return { ghost: { kind: "place", type, x, y, w: fw, h: fh, rot, ok: c.ok }, cost: c.cost, why: c.why, ok: c.ok, label: "done", apply: () => !!place(w, type, x, y, rot), warn: c.ok ? warnPlace(w, type, x, y, rot) : null };
 }
 function dragTo(x0: number, y0: number, x1: number, y1: number): Pending | null {
   const w = app.w!, tool = app.tool;
@@ -161,11 +162,11 @@ function dragTo(x0: number, y0: number, x1: number, y1: number): Pending | null 
   const d = BDEF[tool.type];
   if (d.tool === "runway") {
     const c = checkRunway(w, tool.type, x0, y0, x1, y1);
-    return { ghost: { kind: "box", x: c.x, y: c.y, w: c.w, h: c.h, ok: c.ok }, cost: c.cost, why: c.why, ok: c.ok, label: "done", apply: () => !!placeRunway(w, tool.type, x0, y0, x1, y1) };
+    return { ghost: { kind: "box", x: c.x, y: c.y, w: c.w, h: c.h, ok: c.ok }, cost: c.cost, why: c.why, ok: c.ok, label: "done", apply: () => !!placeRunway(w, tool.type, x0, y0, x1, y1), warn: c.ok ? warnRunway(w, tool.type, c.len) : null };
   }
   const tiles = d.tool === "rect" ? rectTiles(x0, y0, x1, y1) : lineTiles(x0, y0, x1, y1);
   const c = checkPaint(w, tool.type, tiles);
-  return { ghost: { kind: "tiles", tiles: c.ok ? c.tiles : tiles, ok: c.ok }, cost: c.cost, why: c.why, ok: c.ok && c.tiles.length > 0, label: "done", apply: () => paint(w, tool.type, tiles) > 0 };
+  return { ghost: { kind: "tiles", tiles: c.ok ? c.tiles : tiles, ok: c.ok }, cost: c.cost, why: c.why, ok: c.ok && c.tiles.length > 0, label: "done", apply: () => paint(w, tool.type, tiles) > 0, warn: c.ok ? warnPaint(w, tool.type, c.tiles) : null };
 }
 const isDragTool = () => app.tool.kind === "bulldoze" || (app.tool.kind === "build" && BDEF[app.tool.type].tool !== "place");
 
@@ -274,7 +275,8 @@ function onUp(e: PointerEvent) {
   if (mode === "draw") {
     const h = app.hover; app.hover = null; drawStart = null; mode = "none";
     if (h) {
-      if (p.touch) { app.pending = h; audio.play("ui_click", 0.5); }
+      // touch always confirms; with a mouse only when there is a warning to read first
+      if (p.touch || (h.ok && h.warn)) { app.pending = h; audio.play("ui_click", 0.5); }
       else if (h.ok && h.apply()) afterBuild();
       else { audio.play("ui_error"); if (h.why) app.ui.toast(t("why." + h.why), "bad"); }
     }
@@ -293,7 +295,7 @@ function tap(sx: number, sy: number, touch: boolean) {
   const tool = app.tool;
   if (tool.kind === "build") {
     const pd = placeAt(wx, wy);
-    if (touch) { app.pending = pd; audio.play("ui_click", 0.5); }
+    if (touch || (pd.ok && pd.warn)) { app.pending = pd; audio.play("ui_click", 0.5); }
     else if (pd.ok && pd.apply()) { afterBuild(); app.hover = placeAt(wx, wy); }
     else { audio.play("ui_error"); if (pd.why) app.ui.toast(t("why." + pd.why), "bad"); }
     app.ui.toolChanged();
