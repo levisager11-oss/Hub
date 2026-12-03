@@ -127,8 +127,8 @@ const smoked = new Set<number>();
 const bridgeExt = new Map<number, number>();
 let heat: Float32Array | null = null;
 let flash = 0;
-/** recording mode only: calm = a gentler lightning flash, lift = 0..1 less gloom from rain and clouds */
-export const fx = { thunder: 0, calm: false, lift: 0 };
+/** recording mode only: calm = a gentler lightning flash */
+export const fx = { thunder: 0, calm: false };
 let blob: HTMLCanvasElement | null = null;
 function softBlob(): HTMLCanvasElement {
   if (blob) return blob;
@@ -527,8 +527,8 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
 
   // --- wet ground, then the colour of the hour ---
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (w.wet > 0.02) { g.fillStyle = `rgba(22,34,52,${0.2 * w.wet * (1 - fx.lift)})`; g.fillRect(0, 0, vw, vh); }
-  if (w.weather !== "clear") { const a = w.weather === "cloudy" ? 0.1 : w.weather === "fog" ? 0.12 : 0.22; g.fillStyle = `rgba(60,70,84,${a * day * (1 - fx.lift)})`; g.fillRect(0, 0, vw, vh); }
+  if (w.wet > 0.02) { g.fillStyle = `rgba(22,34,52,${0.2 * w.wet})`; g.fillRect(0, 0, vw, vh); }
+  if (w.weather !== "clear") { const a = w.weather === "cloudy" ? 0.1 : w.weather === "fog" ? 0.12 : 0.22; g.fillStyle = `rgba(60,70,84,${a * day})`; g.fillRect(0, 0, vw, vh); }
   const golden = day * Math.max(Math.max(0, Math.min(1, (hour - 16.4) / 2.4)), Math.max(0, Math.min(1, (8.4 - hour) / 2.2)) * 0.55);
   if (golden > 0.02 && w.weather !== "fog") { g.globalCompositeOperation = "multiply"; g.fillStyle = `rgb(255,${Math.round(255 - 24 * golden)},${Math.round(255 - 66 * golden)})`; g.fillRect(0, 0, vw, vh); g.globalCompositeOperation = "source-over"; }
   if (night > 0.01 || day < 0.999) {

@@ -25,9 +25,8 @@ interface Recording {
 export const SCENES: SceneInfo[] = [
   { id: 0, name: "rush-hour", about: "A grown airport in the morning rush: jets taxi to their stands while passengers fill the terminal." },
   { id: 1, name: "from-grass", about: "A bare field becomes an airport: the runway, taxiways, stands and terminal appear tile by tile, and the first planes arrive." },
-  { id: 2, name: "storm", about: "A thunderstorm over a busy airport: rain falls, lightning flickers, the runway and terminal lights glow and planes keep moving." },
-  { id: 3, name: "terminal", about: "A close view from above of the stands and terminal: planes park at the gates and tiny passengers move through the building." },
-  { id: 4, name: "golden-landings", about: "Planes land and take off in the low evening sun, followed by the camera from touchdown to the stand." },
+  { id: 2, name: "terminal", about: "A close view from above of the stands and terminal: planes park at the gates and tiny passengers move through the building." },
+  { id: 3, name: "golden-landings", about: "Planes land and take off in the low evening sun, followed by the camera from touchdown to the stand." },
 ];
 
 const CSS = `
@@ -54,7 +53,6 @@ export async function record(params: URLSearchParams, startLoop: () => void) {
   const draw = new Rng(seed * 31337 + 5);
   Math.random = () => draw.next();
   fx.calm = true;
-  fx.lift = sceneId === 2 ? 0.85 : 0;
   store.settings.quality = 2;
   store.settings.inside = "auto";
 
@@ -112,12 +110,7 @@ function makeWorld(scene: number, seed: number, rng: Rng): World {
   switch (scene) {
     case 0: return demo(7.6 + rng.range(0, 1.2), 2.6);
     case 1: return buildWorld(seed);
-    case 2: {
-      const w = demo(17.2 + rng.range(0, 0.6), 2.6);
-      w.weather = "storm"; w.weatherT = 5000; w.wet = 1;
-      return w;
-    }
-    case 3: return demo(8.2 + rng.range(0, 1.2), 3);
+    case 2: return demo(8.2 + rng.range(0, 1.2), 3);
     default: return demo(16.6 + rng.range(0, 0.6), 2.4);
   }
 }
@@ -142,8 +135,8 @@ function follow(x: number, y: number, z: number, dt: number, snap: boolean, rate
 const scenes: SceneFn[] = [
   // 0 rush hour: a slow drift along the stands and terminal
   (_w, rng) => {
-    const ph = rng.range(0, 6.28), per = rng.range(50, 70), z = rng.range(20, 22);
-    return { cam: (t, dt, snap) => follow(92 + 20 * Math.sin(ph + (t / per) * 6.28), 75 + 1.2 * Math.sin(t / 17 + ph), z + 0.8 * Math.sin(t / 23), dt, snap, 1.5) };
+    const ph = rng.range(0, 6.28), per = rng.range(50, 70), z = rng.range(23, 25);
+    return { cam: (t, dt, snap) => follow(92 + 20 * Math.sin(ph + (t / per) * 6.28), 71 + 1.2 * Math.sin(t / 17 + ph), z + 0.8 * Math.sin(t / 23), dt, snap, 1.5) };
   },
   // 1 from grass: the bot builds the airport step by step, the camera follows the new things
   (w, rng) => {
@@ -209,19 +202,14 @@ const scenes: SceneFn[] = [
     next(); next();
     return v;
   },
-  // 2 storm at night: along the stands, then out over the runway
-  (_w, rng) => {
-    const ph = rng.range(0, 6.28), z = rng.range(20, 22);
-    return { cam: (t, dt, snap) => follow(88 + 22 * Math.sin(ph + t / 13), 72.8 + 1.5 * (0.5 + 0.5 * Math.sin(t / 19 + ph)), z, dt, snap, 1.4) };
-  },
-  // 3 terminal: close, along the check-in, security and concourse
+  // 2 terminal: close, along the check-in, security and concourse
   (_w, rng) => {
     const ph = rng.range(0, 6.28), z = rng.range(21, 25);
-    return { cam: (t, dt, snap) => follow(88 + 14 * Math.sin(ph + t / 12), 78 + 1.2 * Math.sin(t / 7 + ph), z, dt, snap, 1.6) };
+    return { cam: (t, dt, snap) => follow(88 + 14 * Math.sin(ph + t / 12), 73.5 + 1.2 * Math.sin(t / 7 + ph), z, dt, snap, 1.6) };
   },
-  // 4 landings: the camera follows one plane at a time
+  // 3 landings: the camera follows one plane at a time
   (w, rng) => {
-    let id = 0, hold = 0;
+    let id = 0, hold = 0, since = 0;
     return {
       cam: (_t, dt, snap) => {
         const cur = w.planes.find((p) => p.id === id);
@@ -229,14 +217,14 @@ const scenes: SceneFn[] = [
           // next: a plane about to land or about to take off; otherwise whoever moves
           const rank = (p: (typeof w.planes)[number]) => (p.state === "landing" ? 0 : p.state === "takeoff" || p.state === "lineup" ? 1 : p.state === "approach" ? 2 : p.state === "taxiIn" || p.state === "taxiOut" ? 3 : 9);
           const pool = w.planes.filter((p) => rank(p) < 9 && p.id !== id).sort((a, b) => rank(a) - rank(b) || a.id - b.id);
-          if (pool.length) { id = pool[0].id; hold = 12 + rng.range(0, 6); }
+          if (pool.length) { id = pool[0].id; hold = 12 + rng.range(0, 6); since = 0; }
         }
         const p = w.planes.find((q) => q.id === id);
-        hold -= dt;
+        hold -= dt; since += dt;
         if (p) {
           const lead = p.speed > 4 ? 6 : 0;
-          follow(p.x + Math.cos(p.hdg) * lead * 0.5, p.y + Math.sin(p.hdg) * lead * 0.5, p.state === "landing" || p.state === "takeoff" ? 24 : 28, dt, snap, 4);
-        } else follow(app.cam.x, app.cam.y, 11, dt, snap, 1);
+          follow(p.x + Math.cos(p.hdg) * lead * 0.5, p.y + Math.sin(p.hdg) * lead * 0.5, p.state === "landing" || p.state === "takeoff" ? 24 : 28, dt, snap, Math.min(4, 0.7 + since * 1.4)); // a new plane: glide over, then keep up
+        } else follow(snap ? 88 : app.cam.x, snap ? 73 : app.cam.y, 26, dt, snap, 1); // no plane moving yet: stay close on the apron
       },
     };
   },
