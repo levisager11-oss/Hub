@@ -34,10 +34,15 @@ window.addEventListener("pagehide", leave);
 window.addEventListener("pointerdown", () => audio.unlock(), { capture: true });
 window.addEventListener("keydown", () => audio.unlock(), { capture: true });
 
-showMenu();
-startLoop();
-// the airport behind the menu takes a moment to build: draw the menu first
-setTimeout(() => { startDemo(); }, 30);
+if (new URLSearchParams(location.search).get("record") === "1") {
+  // ?record=1: the game plays itself for a promo video (record.ts). Everyone else gets the game.
+  void import("./record").then((r) => r.record(new URLSearchParams(location.search), startLoop));
+} else {
+  showMenu();
+  startLoop();
+  // the airport behind the menu takes a moment to build: draw the menu first
+  setTimeout(() => { startDemo(); }, 30);
+}
 
 // for tests and pictures
 (window as unknown as { hub: unknown }).hub = { app, store, starter, accept: acceptContract, startGame, enterWorld, setTool, demoWorld, runBot, step, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };

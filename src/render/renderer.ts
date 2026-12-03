@@ -127,7 +127,8 @@ const smoked = new Set<number>();
 const bridgeExt = new Map<number, number>();
 let heat: Float32Array | null = null;
 let flash = 0;
-export const fx = { thunder: 0 };
+/** recording mode only: calm = a gentler lightning flash */
+export const fx = { thunder: 0, calm: false };
 let blob: HTMLCanvasElement | null = null;
 function softBlob(): HTMLCanvasElement {
   if (blob) return blob;
@@ -650,7 +651,7 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
     g.stroke();
     if (wt === "storm") {
       if (flash <= 0 && Math.random() < o.dt / 7) { flash = 1; fx.thunder++; }
-      if (flash > 0) { const a = flash > 0.8 ? 0.55 : flash > 0.6 ? 0.1 : flash > 0.45 ? 0.4 : 0.15 * flash; g.fillStyle = `rgba(235,240,255,${a})`; g.fillRect(0, 0, vw, vh); flash -= o.dt * 2.2; }
+      if (flash > 0) { const a = flash > 0.8 ? 0.55 : flash > 0.6 ? 0.1 : flash > 0.45 ? 0.4 : 0.15 * flash; g.fillStyle = `rgba(235,240,255,${fx.calm ? Math.min(a, 0.08) : a})`; g.fillRect(0, 0, vw, vh); flash -= o.dt * 2.2; }
     }
   } else flash = 0;
   if (wt === "snow") {
