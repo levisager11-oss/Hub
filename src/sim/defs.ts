@@ -151,8 +151,8 @@ export const TIERS: TierDef[] = [
   { id: "regional", goals: [{ kind: "pax", n: 1500 }, { kind: "airlines", n: 3 }, { kind: "sat", n: 60 }], reward: 35000 },
   { id: "national", goals: [{ kind: "pax", n: 4200 }, { kind: "gates", n: 4 }, { kind: "ontime", n: 70 }], reward: 80000 },
   { id: "international", goals: [{ kind: "pax", n: 9000 }, { kind: "cls", n: 4 }, { kind: "cargo", n: 4 }, { kind: "sat", n: 65 }], reward: 160000 },
-  { id: "major", goals: [{ kind: "pax", n: 17000 }, { kind: "airlines", n: 8 }, { kind: "cls", n: 5 }, { kind: "ontime", n: 72 }], reward: 300000 },
-  { id: "mega", goals: [{ kind: "pax", n: 30000 }, { kind: "sat", n: 75 }], reward: 500000 },
+  { id: "major", goals: [{ kind: "pax", n: 14000 }, { kind: "airlines", n: 8 }, { kind: "cls", n: 5 }, { kind: "ontime", n: 72 }], reward: 300000 },
+  { id: "mega", goals: [{ kind: "pax", n: 25000 }, { kind: "sat", n: 75 }], reward: 500000 },
 ];
 
 export interface DiffDef {

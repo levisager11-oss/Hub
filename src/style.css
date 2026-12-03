@@ -272,3 +272,5 @@ p { margin: 4px 0; }
   .dialog { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+.nw { white-space: nowrap; }

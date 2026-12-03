@@ -360,20 +360,20 @@ function payPerDay(w: World, c: Contract): number {
 function airlinesPanel(w: World): string {
   const offers = w.contracts.filter((c) => !c.active), active = w.contracts.filter((c) => c.active);
   const head = (c: Contract) => { const al = AIRLINES[c.airline], d = PLANES[c.cls]; return `<div class="chead">${tail(al.col)}<div><b>${esc(al.name)}</b><span>${t("kind." + al.kind)} · ${c.cargo ? t("al.cargoPlane", { plane: d.name }) : t("al.plane", { plane: d.name, pax: d.pax })}</span></div></div>`; };
-  const load = dayLoad(w);
+  const load = dayLoad(w), tight = load.cap > 0 && load.flights >= load.cap * 0.6;
   const o = offers.map((c) => {
     const bl = blockers(w, c);
     const need = bl.map((b) => `<li>${t("miss." + b, { n: b === "runway" ? PLANES[c.cls].runway : c.minRating })}</li>`).join("");
     const band = st.bands.get(c.id) ?? "any";
     const over = !bl.length && load.cap > 0 && load.flights + c.slots.length > load.cap ? `<p class="warn">${t("al.loadOver", { n: load.flights + c.slots.length, cap: load.cap })}</p>` : "";
     return `<div class="offer ${bl.length ? "blocked" : ""}">${head(c)}<p><b>${t("al.flights", { n: c.slots.length })}</b> · ${t("al.pays", { n: money(payPerDay(w, c)) })}</p>${over}
-      ${bl.length ? `<p class="warn">${t("al.need")}</p><ul class="need">${need}</ul>` : `<p class="dim">${t("al.slots")}</p>${seg("band", band, [["any", t("band.any")], ["morning", t("band.morning")], ["midday", t("band.midday")], ["evening", t("band.evening")]], `data-id="${c.id}"`)}`}
-      <div class="row"><button class="btn pri ${bl.length ? "off" : ""}" data-a="accept" data-v="${c.id}">${icon("check")} ${t("al.accept")}</button><button class="btn" data-a="decline" data-v="${c.id}">${t("al.decline")}</button><span class="dim grow r">${t("al.expires", { n: Math.max(1, Math.round((c.expires - w.day) * 24 - w.time / HOUR)) })}</span></div></div>`;
+      ${bl.length ? `<p class="warn">${t("al.need")}</p><ul class="need">${need}</ul>` : `<p class="dim">${t("al.slots")}${tight ? " " + t("al.quiet") : ""}</p>${seg("band", band, [["any", t("band.any")], ["morning", t("band.morning")], ["midday", t("band.midday")], ["evening", t("band.evening")]], `data-id="${c.id}"`)}`}
+      <div class="row"><button class="btn pri ${bl.length ? "off" : ""}" data-a="accept" data-v="${c.id}">${icon("check")} ${t("al.accept")}</button><button class="btn" data-a="decline" data-v="${c.id}">${t("al.decline")}</button><span class="dim grow r nw">${t("al.expires", { n: Math.max(1, Math.round((c.expires - w.day) * 24 - w.time / HOUR)) })}</span></div></div>`;
   }).join("");
   const a = active.map((c) => `<div class="offer">${head(c)}<p><b>${t("al.flights", { n: c.slots.length })}</b> · ${c.slots.map((h) => String(h).padStart(2, "0") + ":00").join(" ")}</p>
     <div class="pbar mood"><span>${t("al.mood")}</span><i><u class="${c.mood < 35 ? "low" : c.mood < 60 ? "mid" : ""}" style="width:${Math.round(c.mood)}%"></u></i></div>
     <div class="row"><button class="btn small ${st.cancelAsk === c.id ? "danger" : "ghost"}" data-a="endc" data-v="${c.id}">${st.cancelAsk === c.id ? t("al.cancelSure") : t("al.cancel")}</button></div></div>`).join("");
-  const meter = load.cap > 0 ? `<p class="${load.flights > load.cap ? "warn" : "dim"}">${t("al.load", { n: load.flights, cap: load.cap })}${load.peak > 1 ? " " + t("al.peak", { h: String(load.peakHour).padStart(2, "0") + ":00", n: load.peak }) : ""}</p>` : "";
+  const meter = tight ? `<p class="${load.flights > load.cap ? "warn" : "dim"}">${t("al.load", { n: load.flights, cap: load.cap })}${load.peak > 1 ? " " + t("al.peak", { h: String(load.peakHour).padStart(2, "0") + ":00", n: load.peak }) : ""}</p>` : "";
   return sheet(t("nav.airlines"), `${meter}<h3>${t("al.offers")}</h3>${o || `<p class="dim">${t("al.noOffers")}</p>`}<h3>${t("al.active")}</h3>${a || `<p class="dim">${t("al.noActive")}</p>`}`);
 }
 

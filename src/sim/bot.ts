@@ -144,7 +144,7 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false, prob
       // like a player who reads the hint: no more flights than the runways take; small planes make room for bigger ones
       let ld = dayLoad(w);
       for (let n = 0; n < 2 && ld.flights + c.slots.length > ld.cap * 1.1; n++) {
-        const small = w.contracts.filter((x) => x.active && x.cls < c.cls - 1).sort((a, b) => a.cls - b.cls)[0];
+        const small = w.contracts.filter((x) => x.active && !x.cargo && x.cls < c.cls - (c.cls >= 4 ? 0 : 1)).sort((a, b) => a.cls - b.cls)[0];
         if (!small) break;
         cancelContract(w, small.id); ld = dayLoad(w);
       }
