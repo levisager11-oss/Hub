@@ -2,7 +2,7 @@
 // as money allows, accepts the contracts it can serve, and reports when each tier was reached.
 import { BDEF, PLANES } from "./defs";
 import { bulldozeAt, buyLand, checkPaint, checkPlace, checkRunway, lineTiles, paint, place, placeRunway, rectTiles, upgrade, upgradeCost } from "./build";
-import { acceptContract, blockers, dayNumbers, decide, declineOffer, makeOffer, step, takeLoan } from "./sim";
+import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, decide, declineOffer, makeOffer, step, takeLoan } from "./sim";
 import { DT, BW, HOUR, type Diff } from "./types";
 import { createWorld, infra, type World } from "./world";
 
@@ -97,7 +97,7 @@ export function starter(w: World) {
   for (const s of PLAN.slice(0, 8)) s.run(w);
 }
 
-export interface BotResult { diff: Diff; tierDay: number[]; days: number; money: number; minMoney: number; bankrupt: boolean; lastPax: number; lastSat: number; lastOnTime: number; score: number; jams: number; diverted: number; stuck: number; log: string[] }
+export interface BotResult { diff: Diff; tierDay: number[]; days: number; money: number; minMoney: number; bankrupt: boolean; lastPax: number; lastSat: number; lastOnTime: number; score: number; jams: number; diverted: number; stuck: number; avgOnTime?: number; flights30?: number; log: string[] }
 
 export function runBot(diff: Diff, days: number, seed = 5, verbose = false, probe?: (w: World) => void, mode: "career" | "daily" = "career"): BotResult {
   const w = createWorld({ seed, mode, diff });
@@ -140,11 +140,29 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false, prob
       let stands = 0;
       for (const s of inf.stands.values()) if (s.size >= size && s.size <= size + (size === 0 ? 0 : 1)) stands++;
       const flights = w.contracts.filter((x) => x.active && PLANES[x.cls].stand === size).reduce((s, x) => s + x.slots.length, 0);
-      if (flights + c.slots.length <= stands * (size === 0 ? 4 : 3)) acceptContract(w, c.id);
+      if (flights + c.slots.length > stands * (size === 0 ? 4 : 3)) continue;
+      // like a player who reads the hint: no more flights than the runways take; small planes make room for bigger ones
+      let ld = dayLoad(w);
+      for (let n = 0; n < 2 && ld.flights + c.slots.length > ld.cap * 1.1; n++) {
+        const small = w.contracts.filter((x) => x.active && x.cls < c.cls - 1).sort((a, b) => a.cls - b.cls)[0];
+        if (!small) break;
+        cancelContract(w, small.id); ld = dayLoad(w);
+      }
+      if (ld.flights + c.slots.length > ld.cap * 1.1) continue;
+      // ... and into a quieter part of the day when its own hours would make a rush
+      const lim = Math.max(2, inf.runways.length * 2);
+      let band: "any" | "morning" | "midday" | "evening" = "any";
+      if (!c.cargo && c.slots.some((h) => ld.hours[h] + c.slots.filter((x) => x === h).length > lim)) {
+        const sum = (a: number, b: number) => { let n = 0; for (let h = a; h <= b; h++) n += ld.hours[h]; return n / (b - a + 1); };
+        const opts: ["morning" | "midday" | "evening", number][] = [["morning", sum(6, 10)], ["midday", sum(11, 15)], ["evening", sum(16, 21)]];
+        band = opts.sort((x, y) => x[1] - y[1])[0][0];
+      }
+      acceptContract(w, c.id, band);
     }
   }
   res.days = w.day; res.money = Math.round(w.money); res.bankrupt = w.over === "bankrupt"; res.score = w.best.score; res.jams = w.flags.jams ?? 0; res.diverted = diverted;
   res.stuck = w.planes.filter((p) => p.wait > 90).length;
+  { let f = 0, o = 0; for (const h of w.history) { f += h.flights + h.diverted; o += h.onTime; } res.avgOnTime = f ? Math.round((o / f) * 100) : 0; res.flights30 = f; }
   return res;
 }
 

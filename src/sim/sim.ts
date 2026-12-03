@@ -74,6 +74,14 @@ export function makeOffer(w: World): Contract | null {
 }
 
 export type Blocker = Missing | "rating" | "gate";
+/** Flights a day under contract, and how many the runways take without delays (about 16 each). */
+export function dayLoad(w: World): { flights: number; cap: number; hours: number[]; peak: number; peakHour: number } {
+  let flights = 0, peak = 0, peakHour = 0;
+  const hours = new Array<number>(24).fill(0);
+  for (const c of w.contracts) if (c.active) { flights += c.slots.length; for (const h of c.slots) hours[h]++; }
+  for (let h = 0; h < 24; h++) if (hours[h] > peak) { peak = hours[h]; peakHour = h; }
+  return { flights, cap: infra(w).runways.length * 16, hours, peak, peakHour };
+}
 export function blockers(w: World, c: Contract): Blocker[] {
   const out: Blocker[] = [...missingFor(w, c.cls, c.cargo)];
   if (w.rep < c.minRating) out.push("rating");
@@ -91,7 +99,14 @@ export function acceptContract(w: World, id: number, band: Band = "any"): boolea
   if (!c || blockers(w, c).length) return false;
   if (band !== "any" && !c.cargo) {
     const [a, b] = band === "morning" ? [6, 10] : band === "midday" ? [11, 15] : [16, 21];
-    c.slots = c.slots.map(() => a + w.rng.int(b - a + 1)).sort((x, y) => x - y);
+    // the quietest hours of that part of the day
+    const busy = dayLoad(w).hours;
+    c.slots = c.slots.map(() => {
+      let best = a, bv = 1e9;
+      for (let h = a; h <= b; h++) { const v = busy[h] + w.rng.range(0, 0.6); if (v < bv) { bv = v; best = h; } }
+      busy[best]++;
+      return best;
+    }).sort((x, y) => x - y);
     c.pay = Math.round(c.pay * 95) / 100;
   }
   c.active = true; c.since = w.day; c.mood = 70;

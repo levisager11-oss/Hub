@@ -374,12 +374,28 @@ function knotted(w: World, p: Plane): boolean {
   }
   return true;
 }
+/** Is a plane going our way close ahead? Then we wait, so queues stand nose to tail and not on top of each other. */
+function following(w: World, p: Plane): boolean {
+  const len = PLANES[p.cls].len;
+  for (const o of w.planes) {
+    if (o === p || (o.state !== "taxiIn" && o.state !== "taxiOut")) continue;
+    const oc = o.path[o.pi], on = o.path[o.pi + 1];
+    if (on === undefined) continue;
+    const need = Math.ceil((len + PLANES[o.cls].len) / 2 - 0.2);
+    for (let j = p.pi + 2; j <= p.pi + need && j < p.path.length - 1; j++) {
+      if (p.path[j] === oc) { if (p.path[j + 1] === on) return true; break; }
+    }
+  }
+  return false;
+}
 function stepTaxi(w: World, p: Plane, dt: number): boolean {
   // returns true when the end of the path is reached
   if (p.pi >= p.path.length - 1) return true;
   const next = p.path[p.pi + 1], cur = p.path[p.pi];
   const nextRw = w.surf[next] === S_RUNWAY ? w.obj[next] : 0;
   const curRw = w.surf[cur] === S_RUNWAY ? w.obj[cur] : 0;
+  // keep a plane's length behind the one in front (never stop on a runway for that)
+  if (!curRw && p.ghost <= 0 && following(w, p)) { p.wait += dt; p.delay += dt; return false; }
   let free = true;
   if (nextRw) {
     if (nextRw !== curRw || w.rwLock.get(nextRw) !== p.id) {
