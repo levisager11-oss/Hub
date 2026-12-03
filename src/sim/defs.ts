@@ -38,34 +38,34 @@ export const BUILDINGS: BDef[] = [
   B({ id: "taxiway", cat: "air", tool: "line", w: 1, h: 1, cost: 45, upkeep: 0.6, tier: 1, height: 0, surf: 1 }),
   B({ id: "apron", cat: "air", tool: "rect", w: 1, h: 1, cost: 28, upkeep: 0.3, tier: 2, height: 0, surf: 2 }),
   B({ id: "stand_s", cat: "air", tool: "place", w: 3, h: 3, cost: 1200, upkeep: 25, tier: 1, height: 0, rot: true, stand: 0 }),
-  B({ id: "stand_m", cat: "air", tool: "place", w: 4, h: 4, cost: 6500, upkeep: 90, tier: 3, height: 0, rot: true, stand: 1 }),
-  B({ id: "stand_l", cat: "air", tool: "place", w: 6, h: 6, cost: 24000, upkeep: 260, tier: 5, height: 0, rot: true, stand: 2 }),
-  B({ id: "stand_xl", cat: "air", tool: "place", w: 7, h: 7, cost: 52000, upkeep: 480, tier: 6, height: 0, rot: true, stand: 3 }),
+  B({ id: "stand_m", cat: "air", tool: "place", w: 4, h: 4, cost: 6500, upkeep: 190, tier: 3, height: 0, rot: true, stand: 1 }),
+  B({ id: "stand_l", cat: "air", tool: "place", w: 6, h: 6, cost: 24000, upkeep: 620, tier: 5, height: 0, rot: true, stand: 2 }),
+  B({ id: "stand_xl", cat: "air", tool: "place", w: 7, h: 7, cost: 52000, upkeep: 1250, tier: 6, height: 0, rot: true, stand: 3 }),
   // terminal
   B({ id: "hut", cat: "term", tool: "place", w: 3, h: 2, cost: 2400, upkeep: 70, tier: 1, floor: true, height: 0.5, rot: true, checkin: 1, security: 1, claim: 1, seats: 30 }),
-  B({ id: "checkin", cat: "term", tool: "place", w: 4, h: 3, cost: 7000, upkeep: 150, tier: 2, floor: true, height: 0.9, rot: true, maxLevel: 3, checkin: 3 }),
-  B({ id: "security", cat: "term", tool: "place", w: 3, h: 3, cost: 9000, upkeep: 230, tier: 2, floor: true, height: 0.9, rot: true, maxLevel: 3, security: 2 }),
-  B({ id: "concourse", cat: "term", tool: "place", w: 4, h: 3, cost: 6000, upkeep: 100, tier: 2, floor: true, height: 1.0, rot: true, maxLevel: 3, seats: 90 }),
+  B({ id: "checkin", cat: "term", tool: "place", w: 4, h: 3, cost: 7000, upkeep: 200, tier: 2, floor: true, height: 0.9, rot: true, maxLevel: 3, checkin: 3 }),
+  B({ id: "security", cat: "term", tool: "place", w: 3, h: 3, cost: 9000, upkeep: 300, tier: 2, floor: true, height: 0.9, rot: true, maxLevel: 3, security: 2 }),
+  B({ id: "concourse", cat: "term", tool: "place", w: 4, h: 3, cost: 6000, upkeep: 150, tier: 2, floor: true, height: 1.0, rot: true, maxLevel: 3, seats: 90 }),
   B({ id: "corridor", cat: "term", tool: "line", w: 1, h: 1, cost: 260, upkeep: 4, tier: 2, floor: true, height: 0.7, surf: 5 }),
-  B({ id: "baggage", cat: "term", tool: "place", w: 4, h: 4, cost: 10500, upkeep: 190, tier: 3, floor: true, height: 0.9, rot: true, maxLevel: 3, claim: 2 }),
+  B({ id: "baggage", cat: "term", tool: "place", w: 4, h: 4, cost: 10500, upkeep: 360, tier: 3, floor: true, height: 0.9, rot: true, maxLevel: 3, claim: 2 }),
   B({ id: "toilets", cat: "term", tool: "place", w: 2, h: 2, cost: 2600, upkeep: 45, tier: 2, floor: true, height: 0.8, toilets: 10 }),
-  B({ id: "shop", cat: "term", tool: "place", w: 2, h: 2, cost: 5200, upkeep: 60, tier: 3, floor: true, height: 0.8, shop: 14 }),
-  B({ id: "cafe", cat: "term", tool: "place", w: 2, h: 2, cost: 5800, upkeep: 70, tier: 3, floor: true, height: 0.8, cafe: 18 }),
-  B({ id: "info", cat: "term", tool: "place", w: 1, h: 1, cost: 1800, upkeep: 40, tier: 4, floor: true, height: 0.7 }),
-  B({ id: "lounge", cat: "term", tool: "place", w: 3, h: 3, cost: 17000, upkeep: 210, tier: 5, floor: true, height: 1.0, lounge: 40, seats: 40 }),
+  B({ id: "shop", cat: "term", tool: "place", w: 2, h: 2, cost: 5200, upkeep: 110, tier: 3, floor: true, height: 0.8, shop: 14 }),
+  B({ id: "cafe", cat: "term", tool: "place", w: 2, h: 2, cost: 5800, upkeep: 130, tier: 3, floor: true, height: 0.8, cafe: 18 }),
+  B({ id: "info", cat: "term", tool: "place", w: 1, h: 1, cost: 1800, upkeep: 80, tier: 4, floor: true, height: 0.7 }),
+  B({ id: "lounge", cat: "term", tool: "place", w: 3, h: 3, cost: 17000, upkeep: 440, tier: 5, floor: true, height: 1.0, lounge: 40, seats: 40 }),
   // landside
   B({ id: "road", cat: "land", tool: "line", w: 1, h: 1, cost: 30, upkeep: 0.4, tier: 1, height: 0, surf: 3 }),
   B({ id: "carpark", cat: "land", tool: "place", w: 4, h: 3, cost: 4200, upkeep: 40, tier: 2, height: 0, rot: true, maxLevel: 3 }),
-  B({ id: "busstop", cat: "land", tool: "place", w: 3, h: 1, cost: 3200, upkeep: 90, tier: 3, height: 0.3, rot: true }),
-  B({ id: "rail", cat: "land", tool: "place", w: 8, h: 2, cost: 64000, upkeep: 700, tier: 5, height: 0.8, rot: true, max: 1 }),
+  B({ id: "busstop", cat: "land", tool: "place", w: 3, h: 1, cost: 3200, upkeep: 170, tier: 3, height: 0.3, rot: true }),
+  B({ id: "rail", cat: "land", tool: "place", w: 8, h: 2, cost: 64000, upkeep: 1500, tier: 5, height: 0.8, rot: true, max: 1 }),
   // services
   B({ id: "fuel", cat: "svc", tool: "place", w: 3, h: 3, cost: 4500, upkeep: 90, tier: 1, height: 0.5, maxLevel: 3 }),
-  B({ id: "tower", cat: "svc", tool: "place", w: 2, h: 2, cost: 9000, upkeep: 260, tier: 2, height: 3.2, maxLevel: 3, max: 1 }),
-  B({ id: "hangar", cat: "svc", tool: "place", w: 5, h: 4, cost: 19000, upkeep: 180, tier: 3, height: 1.4, rot: true }),
-  B({ id: "fire", cat: "svc", tool: "place", w: 3, h: 3, cost: 13000, upkeep: 320, tier: 4, height: 0.8, max: 1 }),
-  B({ id: "ils", cat: "svc", tool: "place", w: 2, h: 2, cost: 15000, upkeep: 200, tier: 4, height: 1.6, max: 1 }),
-  B({ id: "deice", cat: "svc", tool: "place", w: 4, h: 4, cost: 9500, upkeep: 120, tier: 4, height: 0.2, max: 2 }),
-  B({ id: "cargo", cat: "svc", tool: "place", w: 6, h: 4, cost: 28000, upkeep: 300, tier: 5, height: 1.2, rot: true }),
+  B({ id: "tower", cat: "svc", tool: "place", w: 2, h: 2, cost: 9000, upkeep: 330, tier: 2, height: 3.2, maxLevel: 3, max: 1 }),
+  B({ id: "hangar", cat: "svc", tool: "place", w: 5, h: 4, cost: 19000, upkeep: 380, tier: 3, height: 1.4, rot: true }),
+  B({ id: "fire", cat: "svc", tool: "place", w: 3, h: 3, cost: 13000, upkeep: 640, tier: 4, height: 0.8, max: 1 }),
+  B({ id: "ils", cat: "svc", tool: "place", w: 2, h: 2, cost: 15000, upkeep: 430, tier: 4, height: 1.6, max: 1 }),
+  B({ id: "deice", cat: "svc", tool: "place", w: 4, h: 4, cost: 9500, upkeep: 250, tier: 4, height: 0.2, max: 2 }),
+  B({ id: "cargo", cat: "svc", tool: "place", w: 6, h: 4, cost: 28000, upkeep: 680, tier: 5, height: 1.2, rot: true }),
 ];
 export const BDEF: Record<string, BDef> = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
 
@@ -94,10 +94,10 @@ export interface PlaneDef {
 export const PLANES: PlaneDef[] = [
   { name: "Finch 12", pax: 12, stand: 0, runway: 20, grassOk: true, turn: 16, fee: 190, fuel: 45, span: 1.5, len: 1.25, group: 1, roll: 9, engines: 1, jet: false },
   { name: "Kestrel T50", pax: 50, stand: 0, runway: 28, grassOk: false, turn: 22, fee: 620, fuel: 160, span: 2.5, len: 2.4, group: 2, roll: 13, engines: 2, jet: false },
-  { name: "Lark 90", pax: 90, stand: 1, runway: 36, grassOk: false, turn: 27, fee: 1350, fuel: 330, span: 2.7, len: 3.1, group: 3, roll: 18, engines: 2, jet: true },
-  { name: "Meridian 200", pax: 180, stand: 1, runway: 44, grassOk: false, turn: 33, fee: 2700, fuel: 640, span: 3.5, len: 3.8, group: 5, roll: 22, engines: 2, jet: true },
-  { name: "Aurora 350", pax: 310, stand: 2, runway: 58, grassOk: false, turn: 46, fee: 5800, fuel: 1500, span: 5.4, len: 5.6, group: 8, roll: 30, engines: 2, jet: true },
-  { name: "Titan 800", pax: 500, stand: 3, runway: 70, grassOk: false, turn: 58, fee: 9800, fuel: 2600, span: 6.4, len: 6.6, group: 11, roll: 36, engines: 4, jet: true },
+  { name: "Lark 90", pax: 90, stand: 1, runway: 36, grassOk: false, turn: 27, fee: 1100, fuel: 330, span: 2.7, len: 3.1, group: 3, roll: 18, engines: 2, jet: true },
+  { name: "Meridian 200", pax: 180, stand: 1, runway: 44, grassOk: false, turn: 33, fee: 2000, fuel: 640, span: 3.5, len: 3.8, group: 5, roll: 22, engines: 2, jet: true },
+  { name: "Aurora 350", pax: 310, stand: 2, runway: 58, grassOk: false, turn: 46, fee: 4000, fuel: 1500, span: 5.4, len: 5.6, group: 8, roll: 30, engines: 2, jet: true },
+  { name: "Titan 800", pax: 500, stand: 3, runway: 70, grassOk: false, turn: 58, fee: 6500, fuel: 2600, span: 6.4, len: 6.6, group: 11, roll: 36, engines: 4, jet: true },
 ];
 
 export interface AirlineDef {
@@ -147,11 +147,11 @@ export interface TierDef { id: string; goals: Goal[]; reward: number }
 /** goals[] lead from this tier to the next one */
 export const TIERS: TierDef[] = [
   { id: "airfield", goals: [{ kind: "pax", n: 60 }, { kind: "flights", n: 6 }], reward: 6000 },
-  { id: "aerodrome", goals: [{ kind: "pax", n: 420 }, { kind: "asphalt", n: 1 }, { kind: "ontime", n: 70 }], reward: 15000 },
+  { id: "aerodrome", goals: [{ kind: "pax", n: 300 }, { kind: "asphalt", n: 1 }, { kind: "ontime", n: 70 }], reward: 15000 },
   { id: "regional", goals: [{ kind: "pax", n: 1500 }, { kind: "airlines", n: 3 }, { kind: "sat", n: 60 }], reward: 35000 },
-  { id: "national", goals: [{ kind: "pax", n: 4200 }, { kind: "gates", n: 4 }, { kind: "ontime", n: 75 }], reward: 80000 },
+  { id: "national", goals: [{ kind: "pax", n: 4200 }, { kind: "gates", n: 4 }, { kind: "ontime", n: 70 }], reward: 80000 },
   { id: "international", goals: [{ kind: "pax", n: 9000 }, { kind: "cls", n: 4 }, { kind: "cargo", n: 4 }, { kind: "sat", n: 65 }], reward: 160000 },
-  { id: "major", goals: [{ kind: "pax", n: 17000 }, { kind: "airlines", n: 8 }, { kind: "cls", n: 5 }, { kind: "ontime", n: 80 }], reward: 300000 },
+  { id: "major", goals: [{ kind: "pax", n: 17000 }, { kind: "airlines", n: 8 }, { kind: "cls", n: 5 }, { kind: "ontime", n: 72 }], reward: 300000 },
   { id: "mega", goals: [{ kind: "pax", n: 30000 }, { kind: "sat", n: 75 }], reward: 500000 },
 ];
 
@@ -169,9 +169,9 @@ export interface DiffDef {
   moodDrop: number;
 }
 export const DIFFS: Record<Diff, DiffDef> = {
-  relaxed: { startMoney: 60000, income: 1.25, cost: 0.8, penalty: 0, bankrupt: false, hold: 40, loanRate: 0.004, loanMax: 100000, moodDrop: 0.6 },
-  normal: { startMoney: 40000, income: 1, cost: 1, penalty: 0.5, bankrupt: false, hold: 30, loanRate: 0.008, loanMax: 80000, moodDrop: 1 },
-  hard: { startMoney: 28000, income: 0.85, cost: 1.15, penalty: 1, bankrupt: true, hold: 24, loanRate: 0.014, loanMax: 60000, moodDrop: 1.4 },
+  relaxed: { startMoney: 60000, income: 1.25, cost: 0.8, penalty: 0, bankrupt: false, hold: 120, loanRate: 0.004, loanMax: 100000, moodDrop: 0.6 },
+  normal: { startMoney: 40000, income: 1, cost: 1, penalty: 0.5, bankrupt: false, hold: 90, loanRate: 0.008, loanMax: 80000, moodDrop: 1 },
+  hard: { startMoney: 28000, income: 0.85, cost: 1.15, penalty: 1, bankrupt: true, hold: 70, loanRate: 0.014, loanMax: 60000, moodDrop: 1.4 },
 };
 
 export const ACHIEVEMENTS = [

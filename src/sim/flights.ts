@@ -70,7 +70,7 @@ export function findPath(w: World, from: number, to: number, ownRw: number, self
       let c: number;
       if (s === S_TAXI) c = 1;
       else if (s === S_APRON) c = 1.5;
-      else if (s === S_RUNWAY) c = w.obj[m] === ownRw ? 1.25 : 7;
+      else if (s === S_RUNWAY) c = w.obj[m] === ownRw ? 2.6 : 9;
       else continue;
       if (avoid && w.occ[m] && w.occ[m] !== self) c += 30;
       // a small price for turning keeps routes straight
@@ -188,6 +188,22 @@ function usableRunways(w: World, cls: PlaneClass): RunwayInfo[] {
   return all.filter((r) => allowed.has(r.id));
 }
 
+/** Where along a runway taxiways or aprons touch it (tiles from its first end). */
+const exitCache = new Map<number, { rev: number; at: number[] }>();
+const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H;
+function exitsOf(w: World, rw: RunwayInfo): number[] {
+  const c = exitCache.get(rw.id);
+  if (c && c.rev === w.rev) return c.at;
+  const at: number[] = [];
+  for (let k = 0; k < rw.len; k++) {
+    const sides = rw.horiz ? [[rw.x + k, rw.y - 1], [rw.x + k, rw.y + 2]] : [[rw.x - 1, rw.y + k], [rw.x + 2, rw.y + k]];
+    if (sides.some(([x, y]) => inMap(x, y) && (w.surf[idx(x, y)] === S_TAXI || w.surf[idx(x, y)] === S_APRON))) at.push(k);
+  }
+  if (rw.horiz) { for (const [x, y] of [[rw.x - 1, rw.y], [rw.x - 1, rw.y + 1]]) if (inMap(x, y) && (w.surf[idx(x, y)] === S_TAXI || w.surf[idx(x, y)] === S_APRON)) at.push(0); for (const [x, y] of [[rw.x + rw.len, rw.y], [rw.x + rw.len, rw.y + 1]]) if (inMap(x, y) && (w.surf[idx(x, y)] === S_TAXI || w.surf[idx(x, y)] === S_APRON)) at.push(rw.len - 1); }
+  else { for (const [x, y] of [[rw.x, rw.y - 1], [rw.x + 1, rw.y - 1]]) if (inMap(x, y) && (w.surf[idx(x, y)] === S_TAXI || w.surf[idx(x, y)] === S_APRON)) at.push(0); for (const [x, y] of [[rw.x, rw.y + rw.len], [rw.x + 1, rw.y + rw.len]]) if (inMap(x, y) && (w.surf[idx(x, y)] === S_TAXI || w.surf[idx(x, y)] === S_APRON)) at.push(rw.len - 1); }
+  exitCache.set(rw.id, { rev: w.rev, at });
+  return at;
+}
 /** How long the plane that has the runway will still be on it, in seconds (a guess the tower works with). */
 function runwayEta(w: World, h: Plane): number {
   const d = PLANES[h.cls];
@@ -197,7 +213,19 @@ function runwayEta(w: World, h: Plane): number {
     case "takeoff": return tt - h.speed / acc + 0.5;
     case "lineup": return tt + 1.5 - h.t;
     case "taxiOut": return (h.path.length - 1 - h.pi) / TAXI_SPEED + tt + 1.6;
-    case "landing": { const dec = (11 * 11 - TAXI_SPEED * TAXI_SPEED) / (2 * d.roll); return (h.speed - TAXI_SPEED) / dec + 2.2; }
+    case "landing": {
+      const dec = (11 * 11 - TAXI_SPEED * TAXI_SPEED) / (2 * d.roll);
+      const rw = runwayOf(w, h.runway);
+      let taxi = 6;
+      if (rw) {
+        const stop = Math.min(rw.len - 1.5, h.roll + (h.speed * h.speed - TAXI_SPEED * TAXI_SPEED) / (2 * dec));
+        const at = h.dir > 0 ? stop : rw.len - stop;
+        let best = 99;
+        for (const e of exitsOf(w, rw)) best = Math.min(best, Math.abs(e - at));
+        taxi = best;
+      }
+      return (h.speed - TAXI_SPEED) / dec + taxi / TAXI_SPEED + 0.8;
+    }
     case "taxiIn": return onRw() / TAXI_SPEED + 0.4 + h.wait;
     default: return 99;
   }
@@ -335,7 +363,16 @@ function stepTaxi(w: World, p: Plane, dt: number): boolean {
   if (nextRw) {
     if (nextRw !== curRw || w.rwLock.get(nextRw) !== p.id) {
       const dep = nextRw === p.runway && p.state === "taxiOut";
-      free = tryLock(w, nextRw, p, dep ? 99 : 3.5);
+      // crossing: only when the far side is free, so nobody stops on the runway
+      let k = p.pi + 1;
+      while (k < p.path.length && w.surf[p.path[k]] === S_RUNWAY) k++;
+      const out = k < p.path.length ? p.path[k] : -1;
+      if (out >= 0 && w.occ[out] && w.occ[out] !== p.id && p.ghost <= 0) {
+        free = false;
+        // the one on the far side waits too (often to cross towards us): slip past each other
+        const o = w.planes.find((q) => q.id === w.occ[out]);
+        if (p.wait > 1.5 && (!o || o.wait > 1 || p.wait > 9)) { p.ghost = 5; w.flags.jams = (w.flags.jams ?? 0) + 1; }
+      } else free = tryLock(w, nextRw, p, dep ? 99 : 3.5);
       if (!free && dep) w.rt.depWait[nextRw] = clock(w);
     }
   } else if (w.occ[next] && w.occ[next] !== p.id && p.ghost <= 0) free = false;
@@ -346,7 +383,12 @@ function stepTaxi(w: World, p: Plane, dt: number): boolean {
       const alt = findPath(w, cur, p.path[p.path.length - 1], p.runway, p.id, true);
       if (alt && alt.length > 1 && (!w.occ[alt[1]] || w.occ[alt[1]] === p.id)) { p.path = alt; p.pi = 0; }
     }
-    if (p.wait > 14 && !nextRw) { p.ghost = 6; w.flags.jams = (w.flags.jams ?? 0) + 1; }
+    if (!nextRw && p.wait > 1.2) {
+      // nose to nose with a plane that wants this tile (or waits for the runway we are leaving): slip past
+      const o = w.planes.find((q) => q.id === w.occ[next]);
+      if (o && o.wait > 0.6 && (o.path[o.pi + 1] === cur || (curRw && w.surf[o.path[o.pi + 1]] === S_RUNWAY))) { p.ghost = 2.5; w.flags.jams = (w.flags.jams ?? 0) + 1; }
+    }
+    if (p.wait > 10 && !nextRw) { p.ghost = 6; w.flags.jams = (w.flags.jams ?? 0) + 1; }
     return false;
   }
   if (!nextRw && !w.occ[next]) { w.occ[next] = p.id; p.held.push(next); }
@@ -382,6 +424,13 @@ export function stepFlights(w: World, dt: number) {
       tryClear(w, f, p);
     }
   }
+  // the tower clears whoever has waited longest first (emergencies jump the queue)
+  w.rt.clearT = (w.rt.clearT ?? 0) + dt;
+  if (w.rt.clearT >= 0.25) {
+    w.rt.clearT = 0;
+    const waiting = w.planes.filter((p) => p.state === "hold").sort((a, b) => (b.emergency ? 1e6 : 0) + b.t - (a.emergency ? 1e6 : 0) - a.t);
+    for (const p of waiting) { const f = flightOf(w, p); if (f) tryClear(w, f, p); }
+  }
   for (const p of w.planes) {
     const f = flightOf(w, p);
     if (!f) { p.state = "gone"; continue; }
@@ -396,7 +445,6 @@ export function stepFlights(w: World, dt: number) {
           chase(p, hx + Math.cos(p.holdAngle) * 8, hy + Math.sin(p.holdAngle) * 8, 14, dt);
         }
         p.alt += (5 - p.alt) * Math.min(1, dt);
-        if (Math.floor(p.t * 3) !== Math.floor((p.t - dt) * 3)) tryClear(w, f, p);
         if (p.state === "hold" && p.t > D.hold + (p.emergency ? 30 : 0)) divert(w, p, f);
         break;
       }
@@ -443,7 +491,7 @@ export function stepFlights(w: World, dt: number) {
           const tx = Math.min(W - 1, Math.max(0, Math.floor(p.x - (rw.horiz ? 0 : 0.5)))), ty = Math.min(H - 1, Math.max(0, Math.floor(p.y - (rw.horiz ? 0.5 : 0))));
           let from = idx(tx, ty);
           if (w.surf[from] !== S_RUNWAY) from = idx(Math.floor(p.x), Math.floor(p.y));
-          const path = st && st.entry >= 0 ? findPath(w, from, st.entry, rw.id, p.id, false) : null;
+          const path = st && st.entry >= 0 ? findPath(w, from, st.entry, rw.id, p.id, true) : null;
           if (!path) {
             // the way to the stand was removed meanwhile: leave again
             unlockRw(w, rw.id, p); divert(w, p, f); p.alt = 0.5; break;
@@ -579,14 +627,16 @@ function settle(w: World, f: Flight, p: Plane, fuelOk: boolean) {
   const late = now - f.dep;
   const sched = f.arr + d.turn + 14;
   const lateVsPlan = now - sched;
-  const onTime = lateVsPlan <= 12;
+  const onTime = lateVsPlan <= 16;
   w.stats.flights++;
   if (onTime) w.stats.onTime++;
   f.delayMin = Math.max(0, Math.round((lateVsPlan / HOUR) * 60));
   earn(w, "landing", d.fee * payk * (f.cargo ? 1.5 : 1));
+  // ground crews, cleaners, check-in staff: they cost more the more you handle
+  pay(w, "staff", d.fee * 0.42 + (f.cargo ? 0 : (f.paxIn + f.boarded * d.group) * 1.1));
   if (!f.cargo) {
     const st = infra(w).stands.get(f.stand);
-    earn(w, "pax", (f.paxIn + f.boarded * d.group) * 5.2 * (st?.bridge ? 1.15 : 1));
+    earn(w, "pax", (f.paxIn + f.boarded * d.group) * 3.6 * (st?.bridge ? 1.15 : 1));
     w.stats.paxOut += Math.min(f.paxOut, f.boarded * d.group);
   } else { w.stats.cargo++; earn(w, "cargo", d.fee * 0.9); }
   if (fuelOk) earn(w, "fuel", d.fuel * (w.flags.fuelDear ? 0.55 : 1));

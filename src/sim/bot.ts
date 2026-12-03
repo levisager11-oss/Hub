@@ -37,6 +37,11 @@ const RW = (type: string, x0: number, x1: number, tier: number): Step => ({
   },
   cost: (w) => checkRunway(w, type, x0, 66, x1, 66).cost * 1.0,
 });
+const RW2 = (x0: number, y: number, x1: number, tier: number): Step => ({
+  tier, name: `second runway ${x0}-${x1}`,
+  run: (w) => [...w.b.values()].some((b) => BDEF[b.type].tool === "runway" && b.y === y) || !!placeRunway(w, "runway", x0, y, x1, y),
+  cost: (w) => checkRunway(w, "runway", x0, y, x1, y).cost,
+});
 const LAND = (bx: number, by: number, tier: number): Step => ({
   tier, name: `land ${bx},${by}`, run: (w) => !!w.owned[by * BW + bx] || buyLand(w, by * BW + bx), cost: () => 14000,
 });
@@ -55,7 +60,7 @@ export const PLAN: Step[] = [
   P("stand_s", 76, 72, 2),
   // tier 2: asphalt, a real terminal, a tower
   RW("runway", 64, 103, 2),
-  L("taxiway", 65, 68, 65, 71, 2), L("taxiway", 100, 68, 100, 71, 2), L("taxiway", 82, 71, 111, 71, 2),
+  L("taxiway", 65, 68, 65, 71, 2), L("taxiway", 102, 68, 102, 71, 2), L("taxiway", 82, 71, 111, 71, 2), L("taxiway", 86, 68, 86, 71, 2),
   P("tower", 84, 73, 0, 2),
   L("corridor", 71, 75, 79, 75, 2), P("checkin", 71, 76, 0, 2), P("security", 75, 76, 0, 2), P("toilets", 78, 76, 0, 2),
   P("concourse", 71, 79, 0, 2), P("carpark", 64, 79, 0, 2),
@@ -63,16 +68,17 @@ export const PLAN: Step[] = [
   P("stand_m", 88, 72, 2, 3), L("corridor", 79, 76, 104, 76, 3), P("baggage", 80, 77, 0, 3), P("concourse", 84, 77, 0, 3),
   L("corridor", 84, 80, 99, 80, 3), L("road", 80, 81, 100, 81, 3), L("road", 100, 82, 100, 106, 3),
   P("stand_m", 92, 72, 2, 3), P("security", 92, 77, 0, 3), P("checkin", 95, 77, 0, 3), UP("fuel", 0, 2, 3),
-  RW("runway", 64, 111, 3),
+  RW("runway", 64, 111, 3), L("taxiway", 110, 68, 110, 71, 3),
   P("shop", 88, 77, 0, 3), P("cafe", 90, 77, 0, 3), P("stand_m", 96, 72, 2, 3), P("stand_m", 100, 72, 2, 3),
   P("hangar", 104, 77, 0, 3), UP("checkin", 0, 2, 3), UP("security", 0, 2, 3),
   // tier 4
   L("corridor", 105, 76, 111, 76, 4), P("stand_m", 104, 72, 2, 4), P("stand_m", 108, 72, 2, 4),
-  P("fire", 64, 83, 0, 4), P("ils", 64, 87, 0, 4), P("busstop", 96, 82, 0, 4), UP("tower", 0, 2, 4),
+  UP("tower", 0, 2, 4), LAND(4, 3, 4), LAND(5, 3, 4), LAND(6, 3, 4), RW2(66, 61, 109, 4), L("taxiway", 72, 63, 72, 65, 4), L("taxiway", 102, 63, 102, 65, 4),
+  P("fire", 64, 83, 0, 4), P("ils", 64, 87, 0, 4), P("busstop", 96, 82, 0, 4),
   UP("checkin", 1, 3, 4), UP("security", 1, 3, 4), UP("baggage", 0, 3, 4), UP("concourse", 1, 3, 4), P("carpark", 102, 82, 0, 4), P("deice", 64, 91, 0, 4),
   P("info", 99, 77, 0, 4), UP("checkin", 0, 3, 4), UP("security", 0, 3, 4),
   // tier 5: land to the east and west, a long runway, wide-bodies, cargo
-  LAND(7, 4, 5), LAND(3, 4, 5), LAND(7, 5, 5), LAND(8, 4, 5), LAND(2, 4, 5),
+  LAND(7, 4, 5), LAND(3, 4, 5), LAND(7, 5, 5), LAND(8, 4, 5), LAND(2, 4, 5), LAND(8, 5, 5),
   RW("runway", 34, 141, 5),
   L("taxiway", 35, 68, 35, 71, 5), L("taxiway", 35, 71, 65, 71, 5), L("taxiway", 111, 71, 141, 71, 5), L("taxiway", 140, 68, 140, 71, 5), L("taxiway", 120, 68, 120, 71, 5),
   P("stand_l", 112, 72, 2, 5), L("corridor", 111, 77, 111, 78, 5), L("corridor", 112, 78, 124, 78, 5), UP("fuel", 0, 3, 5),
@@ -134,7 +140,7 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false, prob
       let stands = 0;
       for (const s of inf.stands.values()) if (s.size >= size && s.size <= size + (size === 0 ? 0 : 1)) stands++;
       const flights = w.contracts.filter((x) => x.active && PLANES[x.cls].stand === size).reduce((s, x) => s + x.slots.length, 0);
-      if (flights + c.slots.length <= stands * (size === 0 ? 5 : 4)) acceptContract(w, c.id);
+      if (flights + c.slots.length <= stands * (size === 0 ? 4 : 3)) acceptContract(w, c.id);
     }
   }
   res.days = w.day; res.money = Math.round(w.money); res.bankrupt = w.over === "bankrupt"; res.score = w.best.score; res.jams = w.flags.jams ?? 0; res.diverted = diverted;
