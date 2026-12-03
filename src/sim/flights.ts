@@ -33,6 +33,9 @@ const startTile = (rw: RunwayInfo, dir: number): number => {
   return idx(rw.x, dir > 0 ? rw.y : rw.y + rw.len - 1);
 };
 
+/** Planes whose player was already told that they wait for daylight. */
+const darkTold = new Set<number>();
+
 // ---------- path search ----------
 const heapN: number[] = [], heapC: number[] = [];
 function hpush(n: number, c: number) {
@@ -592,7 +595,13 @@ export function stepFlights(w: World, dt: number) {
               // people who did not make it
               if (!f.cargo) flightGone(w, f);
               settle(w, f, p, fuelOk);
-            } else { p.delay += dt; if (Math.floor(p.t) % 20 === 0 && Math.floor(p.t - dt) % 20 !== 0) note(w, "n.noroute", "bad", { no: f.no }); }
+            } else {
+              p.delay += dt;
+              // a grass strip has no lights: at night the plane waits for the morning, the taxiways are fine
+              const dark = !usableRunways(w, p.cls).length && inf.runways.some((r) => r.grass && runwayFits(r, p.cls));
+              if (dark) { if (!darkTold.has(p.id)) { darkTold.add(p.id); note(w, "n.dark", "info", { no: f.no }); } }
+              else if (Math.floor(p.t) % 20 === 0 && Math.floor(p.t - dt) % 20 !== 0) note(w, "n.noroute", "bad", { no: f.no });
+            }
           } else p.delay += dt;
         }
         break;
