@@ -105,6 +105,7 @@ function derive(w: World): Derived {
 }
 
 // ---------- light of day ----------
+const sidestep = new Map<number, number>();
 export function hourOf(w: World, o: RenderOpts) { return o.hour >= 0 ? o.hour : (w.time / 20) % 24; }
 /** 0 at night, 1 by day */
 export function daylight(h: number): number {
@@ -424,6 +425,20 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
       }
     }
   }
+  // planes that slip past each other step to their right, so they are not drawn on top of each other
+  const moved: [Plane, number, number][] = [];
+  for (const p of w.planes) {
+    let v = sidestep.get(p.id) ?? 0;
+    const want = p.ghost > 0 && p.alt <= 0 && (p.state === "taxiIn" || p.state === "taxiOut") ? 1 : 0;
+    if (!v && !want) continue;
+    v += (want - v) * Math.min(1, o.dt * 2.6);
+    if (v < 0.01 && !want) { sidestep.delete(p.id); continue; }
+    sidestep.set(p.id, v);
+    const d = v * Math.min(1.5, PLANES[p.cls].span * 0.36);
+    moved.push([p, p.x, p.y]);
+    p.x += -Math.sin(p.hdg) * d; p.y += Math.cos(p.hdg) * d;
+  }
+  if (sidestep.size > 300) sidestep.clear();
   // a tug pushes the plane back
   if (z >= 6) for (const p of w.planes) if (p.state === "pushback" && p.cls >= 2 && vis(p.x, p.y, 4)) {
     const pd = PLANES[p.cls]; vehicle(g, p.x + Math.cos(p.hdg) * (pd.len / 2 + 0.42), p.y + Math.sin(p.hdg) * (pd.len / 2 + 0.42), p.hdg + Math.PI, 2, night);
@@ -649,6 +664,8 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
       g.fillRect(x, y, r, r);
     }
   }
+
+  for (const [p, x, y] of moved) { p.x = x; p.y = y; }
 
   // --- land for sale, ghosts, selection ---
   g.setTransform(z * dpr, 0, 0, z * dpr, (vw / 2 - cam.x * z) * dpr, (vh / 2 - cam.y * z) * dpr);

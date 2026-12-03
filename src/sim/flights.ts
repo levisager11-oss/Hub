@@ -358,6 +358,22 @@ function planDeparture(w: World, p: Plane): boolean {
   return true;
 }
 
+/** Is the plane in front of us part of a knot (planes waiting for each other in a circle) and not just a queue? */
+function knotted(w: World, p: Plane): boolean {
+  let cur: Plane = p;
+  for (let n = 0; n < 16; n++) {
+    const nx = cur.path[cur.pi + 1];
+    if (nx === undefined) return false;
+    // waiting for a runway: whoever is on it is in the way
+    const id: number = w.surf[nx] === S_RUNWAY && w.surf[cur.path[cur.pi]] !== S_RUNWAY ? w.rwLock.get(w.obj[nx]) ?? 0 : w.occ[nx];
+    if (!id || id === cur.id) return false;
+    if (id === p.id) return true;
+    const o: Plane | undefined = w.planes.find((q) => q.id === id);
+    if (!o || o.wait < 0.5 || (o.state !== "taxiIn" && o.state !== "taxiOut")) return false;
+    cur = o;
+  }
+  return true;
+}
 function stepTaxi(w: World, p: Plane, dt: number): boolean {
   // returns true when the end of the path is reached
   if (p.pi >= p.path.length - 1) return true;
@@ -378,7 +394,8 @@ function stepTaxi(w: World, p: Plane, dt: number): boolean {
         const o = w.planes.find((q) => q.id === w.occ[out]);
         if (p.wait > 1.5 && (!o || o.wait > 1 || p.wait > 9)) { p.ghost = 5; w.flags.jams = (w.flags.jams ?? 0) + 1; }
       } else free = tryLock(w, nextRw, p, dep ? 99 : 3.5);
-      if (!free && dep) w.rt.depWait[nextRw] = clock(w);
+      // departures, and crossers that have waited a while, get a turn between two arrivals
+      if (!free && (dep || (!(out >= 0 && w.occ[out] && w.occ[out] !== p.id) && p.wait > 5))) w.rt.depWait[nextRw] = clock(w);
     }
   } else if (w.occ[next] && w.occ[next] !== p.id && p.ghost <= 0) free = false;
   if (!free) {
@@ -393,7 +410,7 @@ function stepTaxi(w: World, p: Plane, dt: number): boolean {
       const o = w.planes.find((q) => q.id === w.occ[next]);
       if (o && o.wait > 0.6 && (o.path[o.pi + 1] === cur || (curRw && w.surf[o.path[o.pi + 1]] === S_RUNWAY))) { p.ghost = 2.5; w.flags.jams = (w.flags.jams ?? 0) + 1; }
     }
-    if (p.wait > 10 && !nextRw) { p.ghost = 6; w.flags.jams = (w.flags.jams ?? 0) + 1; }
+    if (!nextRw && ((p.wait > (curRw ? 2 : 6) && Math.floor(p.wait * 4) % 4 === 0 && knotted(w, p)) || p.wait > 20)) { p.ghost = 6; w.flags.jams = (w.flags.jams ?? 0) + 1; }
     return false;
   }
   if (!nextRw && !w.occ[next]) { w.occ[next] = p.id; p.held.push(next); }

@@ -144,12 +144,12 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false, prob
     }
   }
   res.days = w.day; res.money = Math.round(w.money); res.bankrupt = w.over === "bankrupt"; res.score = w.best.score; res.jams = w.flags.jams ?? 0; res.diverted = diverted;
-  res.stuck = w.planes.filter((p) => p.wait > 30).length;
+  res.stuck = w.planes.filter((p) => p.wait > 90).length;
   return res;
 }
 
 /** A finished, busy airport for the menu and for pictures. */
-export function demoWorld(seed = 3, hour = 17.4, warm = 240): World {
+export function demoWorld(seed = 3, hour = 17.4, warm = 240, load = 2.5): World {
   const w = createWorld({ seed, mode: "sandbox", diff: "relaxed", events: false });
   for (const s of PLAN) s.run(w);
   w.rep = 88;
@@ -161,7 +161,7 @@ export function demoWorld(seed = 3, hour = 17.4, warm = 240): World {
     let stands = 0;
     for (const s of inf.stands.values()) if (s.size === size || (size > 0 && s.size === size + 1)) stands++;
     const flights = w.contracts.filter((x) => x.active && PLANES[x.cls].stand === size).reduce((s, x) => s + x.slots.length, 0);
-    if (!blockers(w, c).length && flights + c.slots.length <= stands * 5) acceptContract(w, c.id); else declineOffer(w, c.id);
+    if (!blockers(w, c).length && flights + c.slots.length <= stands * load) acceptContract(w, c.id); else declineOffer(w, c.id);
   }
   w.time = Math.max(0, hour * HOUR - warm);
   w.flights = []; w.genDay = 0;
