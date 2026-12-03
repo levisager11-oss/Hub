@@ -2,7 +2,7 @@
 import { AIRLINES, CITIES, DIFFS, PLANES, TIERS, type Goal } from "./defs";
 import { DAY, HOUR, type Contract, type DayStats, type PlaneClass, type Weather } from "./types";
 import { addSpecialFlight, makeFlights, missingFor, stepFlights, type Missing } from "./flights";
-import { stepPax } from "./pax";
+import { flightGone, stepPax } from "./pax";
 import { clock, earn, emptyStats, infra, note, pay, stat, unlock, type World } from "./world";
 
 export const TIER_BONUS = [0, 500, 1500, 4000, 9000, 18000, 35000];
@@ -134,7 +134,7 @@ export function cancelContract(w: World, id: number) {
   const D = DIFFS[w.diff];
   if (D.penalty) pay(w, "penalty", PLANES[c.cls].fee * c.slots.length * D.penalty, false);
   w.contracts = w.contracts.filter((x) => x !== c);
-  for (const f of w.flights) if (f.contract === c.id && f.status === "scheduled") f.status = "cancelled";
+  for (const f of w.flights) if (f.contract === c.id && f.status === "scheduled") { f.status = "cancelled"; if (f.spawned > 0) flightGone(w, f); }
   w.flights = w.flights.filter((f) => f.status !== "cancelled" || f.spawned > 0);
 }
 
@@ -334,7 +334,7 @@ function endDay(w: World) {
     if (c.mood < 22) {
       w.contracts.splice(w.contracts.indexOf(c), 1);
       note(w, "n.airlineLeft", "bad", { airline: al });
-      for (const f of w.flights) if (f.contract === c.id && f.status === "scheduled") f.status = "cancelled";
+      for (const f of w.flights) if (f.contract === c.id && f.status === "scheduled") { f.status = "cancelled"; if (f.spawned > 0) flightGone(w, f); }
     } else if (c.mood >= 86 && c.slots.length < 9 && w.day - c.since >= 2 && w.rng.chance(0.4)) {
       c.slots.push(...slotsFor(w, 1, c.cargo, c.cls)); c.slots.sort((a, b) => a - b);
       c.mood -= 6;
