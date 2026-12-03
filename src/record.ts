@@ -25,8 +25,8 @@ interface Recording {
 export const SCENES: SceneInfo[] = [
   { id: 0, name: "rush-hour", about: "A grown airport in the morning rush: jets taxi to their stands while passengers fill the terminal." },
   { id: 1, name: "from-grass", about: "A bare field becomes an airport: the runway, taxiways, stands and terminal appear tile by tile, and the first planes arrive." },
-  { id: 2, name: "night-storm", about: "A thunderstorm over a busy airport at night: lit runways, rain on the apron, planes still landing." },
-  { id: 3, name: "terminal", about: "Close up inside the terminal: tiny passengers queue at check-in and security, shop, and walk to their gates." },
+  { id: 2, name: "storm", about: "A thunderstorm over a busy airport: rain falls, lightning flickers, the runway and terminal lights glow and planes keep moving." },
+  { id: 3, name: "terminal", about: "A close view from above of the stands and terminal: planes park at the gates and tiny passengers move through the building." },
   { id: 4, name: "golden-landings", about: "Planes land and take off in the low evening sun, followed by the camera from touchdown to the stand." },
 ];
 
@@ -53,13 +53,15 @@ export async function record(params: URLSearchParams, startLoop: () => void) {
   const rng = new Rng(seed * 7919 + sceneId * 104729 + 17);
   const draw = new Rng(seed * 31337 + 5);
   Math.random = () => draw.next();
+  fx.calm = true;
+  fx.lift = sceneId === 2 ? 0.85 : 0;
   store.settings.quality = 2;
   store.settings.inside = "auto";
 
   const sim = rng.int(1 << 30);
   const w = makeWorld(sceneId, sim, rng);
   enterWorld(w);
-  app.speed = sceneId === 1 ? 2 : 1;
+  app.speed = 1;
   app.paused = false;
 
   const view = scenes[sceneId](w, rng);
@@ -104,17 +106,19 @@ export async function record(params: URLSearchParams, startLoop: () => void) {
 
 // ---------- worlds ----------
 function makeWorld(scene: number, seed: number, rng: Rng): World {
-  const warm = 200 + rng.int(160);
+  const warm = 120 + rng.int(100);
+  // demoWorld starts its clock at hour * HOUR - warm, so the warm-up must fit before the hour
+  const demo = (hour: number, load: number) => demoWorld(seed, hour, Math.min(warm, hour * HOUR - 1), load);
   switch (scene) {
-    case 0: return demoWorld(seed, 7.4 + rng.range(0, 1.4), warm, 2.6);
+    case 0: return demo(7.6 + rng.range(0, 1.2), 2.6);
     case 1: return buildWorld(seed);
     case 2: {
-      const w = demoWorld(seed, 19.3 + rng.range(0, 0.5), warm, 2.6);
+      const w = demo(17.2 + rng.range(0, 0.6), 2.6);
       w.weather = "storm"; w.weatherT = 5000; w.wet = 1;
       return w;
     }
-    case 3: return demoWorld(seed, 8.2 + rng.range(0, 1.2), warm, 3);
-    default: return demoWorld(seed, 16.9 + rng.range(0, 0.5), warm, 2.4);
+    case 3: return demo(8.2 + rng.range(0, 1.2), 3);
+    default: return demo(16.6 + rng.range(0, 0.6), 2.4);
   }
 }
 
@@ -138,8 +142,8 @@ function follow(x: number, y: number, z: number, dt: number, snap: boolean, rate
 const scenes: SceneFn[] = [
   // 0 rush hour: a slow drift along the stands and terminal
   (_w, rng) => {
-    const ph = rng.range(0, 6.28), per = rng.range(50, 70), z = rng.range(16.5, 19);
-    return { cam: (t, dt, snap) => follow(92 + 20 * Math.sin(ph + (t / per) * 6.28), 73.5 + 1.2 * Math.sin(t / 17 + ph), z + 0.8 * Math.sin(t / 23), dt, snap, 1.5) };
+    const ph = rng.range(0, 6.28), per = rng.range(50, 70), z = rng.range(20, 22);
+    return { cam: (t, dt, snap) => follow(92 + 20 * Math.sin(ph + (t / per) * 6.28), 75 + 1.2 * Math.sin(t / 17 + ph), z + 0.8 * Math.sin(t / 23), dt, snap, 1.5) };
   },
   // 1 from grass: the bot builds the airport step by step, the camera follows the new things
   (w, rng) => {
@@ -148,18 +152,9 @@ const scenes: SceneFn[] = [
     let si = 0, acc = 0, offerT = 0;
     let tx = 88, ty = 68, tz = 7;
     let prevSurf = w.surf.slice(), prevObj = w.obj.slice();
-    const v: View = {
-      cam: (_t, dt, snap) => follow(tx, ty, tz, dt, snap, 1.1),
-      tick: (t, dt) => {
-        acc -= dt;
-        if (si >= steps.length) {
-          // finished: look over the working airport
-          tx = 92 + 18 * Math.sin(t / 14); ty = 74 + 1.5 * Math.sin(t / 9); tz = 15;
-          return;
-        }
-        if (acc > 0) return;
-        // faster at the start, calmer once there is something to look at
-        acc = si < 6 ? 0.35 : 0.5 + rng.range(0, 0.3);
+    // eslint-disable-next-line prefer-const
+    let v!: View;
+    const next = () => {
         const s = steps[si++];
         s.run(w);
         let x0 = W, y0 = H, x1 = -1, y1 = -1;
@@ -175,6 +170,20 @@ const scenes: SceneFn[] = [
           tz = clamp(500 / (sx + 10), 8.5, 15);
           if (si > 4) v.onMoment?.("build", s.name.replace(/@.*/, "").replace(/_/g, " ") + " built", 3);
         }
+    };
+    v = {
+      cam: (_t, dt, snap) => follow(tx, ty, tz, dt, snap, 1.1),
+      tick: (t, dt) => {
+        acc -= dt;
+        if (si >= steps.length) {
+          // finished: look over the working airport
+          tx = 92 + 18 * Math.sin(t / 14); ty = 74 + 1.5 * Math.sin(t / 9); tz = 20;
+          return;
+        }
+        if (acc > 0) return;
+        // faster at the start, calmer once there is something to look at
+        acc = si < 6 ? 0.35 : 0.5 + rng.range(0, 0.3);
+        next();
       },
     };
     // airlines sign up once there is something to land on
@@ -196,13 +205,14 @@ const scenes: SceneFn[] = [
       offerT -= dt;
       if (offerT <= 0 && si > 10) { offerT = 3; offers(); }
     };
-    // a quick start: the first few things are in place before the picture opens
+    // the runway and the first taxiway are down when the picture opens
+    next(); next();
     return v;
   },
   // 2 storm at night: along the stands, then out over the runway
   (_w, rng) => {
-    const ph = rng.range(0, 6.28), z = rng.range(15, 17);
-    return { cam: (t, dt, snap) => follow(88 + 24 * Math.sin(ph + t / 11), 72.5 + 2.5 * (0.5 + 0.5 * Math.sin(t / 19 + ph)), z, dt, snap, 1.4) };
+    const ph = rng.range(0, 6.28), z = rng.range(20, 22);
+    return { cam: (t, dt, snap) => follow(88 + 22 * Math.sin(ph + t / 13), 72.8 + 1.5 * (0.5 + 0.5 * Math.sin(t / 19 + ph)), z, dt, snap, 1.4) };
   },
   // 3 terminal: close, along the check-in, security and concourse
   (_w, rng) => {
@@ -225,7 +235,7 @@ const scenes: SceneFn[] = [
         hold -= dt;
         if (p) {
           const lead = p.speed > 4 ? 6 : 0;
-          follow(p.x + Math.cos(p.hdg) * lead * 0.5, p.y + Math.sin(p.hdg) * lead * 0.5, p.state === "landing" || p.state === "takeoff" ? 15 : 19, dt, snap, 4);
+          follow(p.x + Math.cos(p.hdg) * lead * 0.5, p.y + Math.sin(p.hdg) * lead * 0.5, p.state === "landing" || p.state === "takeoff" ? 24 : 28, dt, snap, 4);
         } else follow(app.cam.x, app.cam.y, 11, dt, snap, 1);
       },
     };
