@@ -331,7 +331,7 @@ function endDay(w: World) {
   // records
   w.history.push(s);
   if (w.history.length > 30) w.history.shift();
-  if (w.mode !== "sandbox") {
+  if (w.mode === "career") {
     if (n.pax > w.best.paxDay) { w.best.paxDay = n.pax; w.outbox.push({ type: "score", id: "pax-day", n: n.pax }); }
     if (s.flights > w.best.flightsDay) { w.best.flightsDay = s.flights; w.outbox.push({ type: "score", id: "flights-day", n: s.flights }); }
     if (n.points > w.best.points) w.best.points = n.points;

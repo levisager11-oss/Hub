@@ -73,10 +73,10 @@ function draw() {
       <div class="row">${store.sandbox ? `<button class="btn pri big" data-a="resumeSandbox">${icon("play")} ${t("menu.continue")}</button><button class="btn" data-a="startSandbox">${t("daily.again")}</button>` : `<button class="btn pri big" data-a="startSandbox">${icon("play")} ${t("menu.start")}</button>`}${back()}</div></div>`;
   } else if (m.screen === "daily") {
     const running = dailySame && !!store.daily.save;
-    html = `<div class="mpanel"><span class="kicker">${t("daily.date", { date: today })}</span><h2>${t("menu.daily")}</h2><p>${t("daily.text")}</p><p class="dim">${t("how.6")}</p>${dailySame && store.daily.best ? `<p class="good">${t("daily.best", { n: num(store.daily.best) })}</p>` : ""}
+    html = `<div class="mpanel"><span class="kicker">${t("daily.date", { date: today })}</span><h2>${t("menu.daily")}</h2><p>${t("daily.text")}</p><p class="dim">${t("daily.how")}</p>${dailySame && store.daily.best ? `<p class="good">${t("daily.best", { n: num(store.daily.best) })}</p>` : ""}
       <div class="row">${running ? `<button class="btn pri big" data-a="resumeDaily">${icon("play")} ${t("daily.resume")}</button><button class="btn" data-a="startDaily">${t("daily.again")}</button>` : `<button class="btn pri big" data-a="startDaily">${icon("play")} ${t("menu.start")}</button>`}${back()}</div></div>`;
   } else if (m.screen === "how") {
-    html = `<div class="mpanel"><h2>${t("how.title")}</h2><ol class="how">${[1, 2, 3, 4, 5, 6].map((k) => `<li>${t("how." + k)}</li>`).join("")}</ol><div class="row">${back()}</div></div>`;
+    html = `<div class="mpanel"><h2>${t("how.title")}</h2><ol class="how">${[1, 2, 7, 3, 4, 5, 6].map((k) => `<li>${t("how." + k)}</li>`).join("")}</ol><div class="row">${back()}</div></div>`;
   } else {
     html = `<div class="mpanel"><h2>${t("set.title")}</h2>${settingsBody(false)}<div class="row">${back()}</div></div>`;
   }

@@ -138,6 +138,8 @@ export function pay(w: World, what: string, amount: number, scaled = true) {
 }
 export function unlock(w: World, id: string) {
   if (w.mode === "sandbox") return;
+  // the daily challenge starts with a big head start: only its own badges count there
+  if (w.mode === "daily" && !id.startsWith("daily")) return;
   if (w.ach.includes(id)) return;
   w.ach.push(id);
   w.outbox.push({ type: "ach", id });

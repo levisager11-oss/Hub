@@ -23,6 +23,8 @@ const en: Record<string, string> = {
   "how.4": "Watch the queues. Long waits at check-in or security make people miss flights and spoil your rating.",
   "how.5": "Reach the goals of your airport class to grow: bigger planes, new buildings, more land.",
   "how.6": "Your score is your airport class plus your best day: passengers × satisfaction × punctuality.",
+  "how.7": "Give planes room. A taxiway to both ends of the runway and more than one way to the stands keep arrivals and departures out of each other's way.",
+  "daily.how": "Your score: passengers × satisfaction × punctuality over the three days, plus 40 for every cargo flight.",
   // hud
   "hud.day": "Day {n}", "hud.pause": "Pause", "hud.speed": "Speed", "hud.menu": "Menu", "hud.rating": "Rating",
   "nav.build": "Build", "nav.flights": "Flights", "nav.airlines": "Airlines", "nav.money": "Money", "nav.goals": "Goals", "nav.view": "View",
@@ -155,6 +157,8 @@ const de: Record<string, string> = {
   "how.4": "Behalte die Schlangen im Auge. Wer am Check-in oder an der Kontrolle lange wartet, verpasst den Flug und drückt deine Bewertung.",
   "how.5": "Erfülle die Ziele deiner Flughafenklasse, um zu wachsen: grössere Flugzeuge, neue Gebäude, mehr Land.",
   "how.6": "Deine Punkte sind deine Flughafenklasse plus dein bester Tag: Fluggäste × Zufriedenheit × Pünktlichkeit.",
+  "how.7": "Gib den Flugzeugen Platz. Ein Rollweg zu beiden Enden der Piste und mehr als ein Weg zu den Standplätzen halten Ankünfte und Abflüge auseinander.",
+  "daily.how": "Deine Punkte: Fluggäste × Zufriedenheit × Pünktlichkeit über die drei Tage, plus 40 für jeden Frachtflug.",
   "hud.day": "Tag {n}", "hud.pause": "Pause", "hud.speed": "Tempo", "hud.menu": "Menü", "hud.rating": "Bewertung",
   "nav.build": "Bauen", "nav.flights": "Flüge", "nav.airlines": "Airlines", "nav.money": "Geld", "nav.goals": "Ziele", "nav.view": "Ansicht",
   "cat.air": "Flugfeld", "cat.term": "Terminal", "cat.land": "Strassen", "cat.svc": "Dienste", "cat.tools": "Werkzeug",
