@@ -342,11 +342,16 @@ function divert(w: World, p: Plane, f: Flight) {
 function planDeparture(w: World, p: Plane): boolean {
   const st = infra(w).stands.get(p.stand);
   if (!st || st.entry < 0) return false;
-  let best: number[] | null = null, bestRw: RunwayInfo | null = null;
+  let best: number[] | null = null, bestRw: RunwayInfo | null = null, bestCost = Infinity;
   for (const rw of usableRunways(w, p.cls)) {
     const dir = runwayDir(w, rw);
     const path = findPath(w, st.entry, startTile(rw, dir), rw.id, p.id, false);
-    if (path && (!best || path.length < best.length)) { best = path; bestRw = rw; }
+    if (!path) continue;
+    // a short way is good, a short queue is better
+    let queue = 0;
+    for (const o of w.planes) if (o !== p && o.runway === rw.id && (o.state === "taxiOut" || o.state === "lineup")) queue++;
+    const cost = path.length + queue * 34;
+    if (cost < bestCost) { best = path; bestRw = rw; bestCost = cost; }
   }
   if (!best || !bestRw) return false;
   p.path = best; p.pi = 0; p.runway = bestRw.id; p.dir = runwayDir(w, bestRw);
