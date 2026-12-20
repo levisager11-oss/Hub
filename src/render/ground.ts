@@ -104,6 +104,14 @@ export function endFrame() {
 }
 export function clearGroundCache() { for (const v of cache.values()) v.c.width = 0; cache.clear(); pixels = 0; }
 
+/** Height step of mountain rock, 0..4, from smooth noise. */
+const rockStep = (x: number, y: number) => Math.floor(rockShade(x, y) * 5);
+function rockShade(x: number, y: number): number {
+  const S = 7, gx = Math.floor(x / S), gy = Math.floor(y / S), fx = x / S - gx, fy = y / S - gy;
+  const a = hash2(gx, gy, 41), b = hash2(gx + 1, gy, 41), c = hash2(gx, gy + 1, 41), d = hash2(gx + 1, gy + 1, 41);
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
 const isTaxi = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && w.surf[y * W + x] === S_TAXI;
 const surfAt = (w: World, x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? w.surf[y * W + x] : S_NONE);
 
@@ -169,15 +177,16 @@ function drawChunk(w: World, c: HTMLCanvasElement, cx: number, cy: number, res: 
     } else if (t === T_TOWN) {
       g.fillStyle = "#8a9a6a"; g.fillRect(x, y, 1.02, 1.02);
     } else if (t === T_ROCK) {
-      // bare rock of the mountains: grey, lighter on the upper left of each crag
-      const k = hash2(x >> 1, y >> 1, 31), deep = Math.min(1, ((x < 88 ? x : W - x) + y * 0.3) / 60);
-      g.fillStyle = k < 0.33 ? "#8b8a84" : k < 0.66 ? "#7d7c77" : "#96948c";
+      // bare rock in terraces: each step lit on its upper left, with a shadow below and to the right
+      const L = rockStep(x, y), k = hash2(x, y, 31) * 9;
+      const c = 104 + L * 13 + k;
+      g.fillStyle = `rgb(${c},${c - 3},${c - 9})`;
       g.fillRect(x, y, 1.02, 1.02);
-      g.fillStyle = `rgba(40,40,45,${0.18 - deep * 0.12})`; g.fillRect(x, y, 1.02, 1.02);
-      if (detail) {
-        g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(x + hash2(x, y, 32) * 0.5, y + hash2(x, y, 33) * 0.5, 0.4, 0.12);
-        g.fillStyle = "rgba(0,0,0,0.14)"; g.fillRect(x + hash2(x, y, 34) * 0.6, y + 0.55 + hash2(x, y, 35) * 0.3, 0.35, 0.1);
-      }
+      if (rockStep(x, y + 1) < L) { g.fillStyle = "rgba(25,25,30,0.32)"; g.fillRect(x, y + 0.62, 1.02, 0.4); }
+      if (rockStep(x + 1, y) < L) { g.fillStyle = "rgba(25,25,30,0.24)"; g.fillRect(x + 0.7, y, 0.32, 1.02); }
+      if (rockStep(x, y - 1) < L) { g.fillStyle = "rgba(255,255,245,0.16)"; g.fillRect(x, y, 1.02, 0.14); }
+      if (rockStep(x - 1, y) < L) { g.fillStyle = "rgba(255,255,245,0.12)"; g.fillRect(x, y, 0.12, 1.02); }
+      if (detail && hash2(x, y, 33) < 0.25) { g.fillStyle = "rgba(30,30,35,0.22)"; g.fillRect(x + hash2(x, y, 34) * 0.6, y + hash2(x, y, 35) * 0.8, 0.35, 0.06); }
     }
   }
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {

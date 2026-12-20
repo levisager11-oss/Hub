@@ -158,7 +158,7 @@ p { margin: 4px 0; }
   #ui.has-sheet #toolbar, #ui.has-sheet #card { display: none; }
 }
 .tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.tools .btn { flex: 1; min-width: 0; padding: 0 8px; font-size: 13px; white-space: nowrap; }
+.tools .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; white-space: nowrap; }
 .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; }
 .item { display: grid; grid-template-columns: 46px 1fr; grid-template-rows: auto auto auto; column-gap: 9px; text-align: left; padding: 8px; border-radius: 11px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); align-content: start; }
 .item img { grid-row: 1 / 3; width: 46px; height: 46px; border-radius: 9px; }
@@ -262,7 +262,7 @@ h2 .coins .coin { width: 18px; height: 18px; }
 .apcard.locked { opacity: 0.75; } .apcard.locked .aphead b { color: var(--dim); }
 .aphead { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .aphead b { font-size: 16px; }
 .mpanel.wide { width: min(720px, 100%); }
-.clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
+.clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
 .ccard { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); padding-bottom: 8px; }
 .ccard img, .ccard .nopic { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: grid; place-items: center; background: #24303e; }
 .ccard .nopic .ic { width: 34px; height: 34px; color: var(--dim); }

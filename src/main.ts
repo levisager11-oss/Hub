@@ -7,7 +7,8 @@ import "@fontsource/b612-mono/latin-700.css";
 import "./style.css";
 import { app, enterWorld, initInput, resize, setTool, startDemo, startGame, startLoop } from "./app";
 import { demoWorld, runBot, starter } from "./sim/bot";
-import { acceptContract, step } from "./sim/sim";
+import { acceptContract, makeOffer, step } from "./sim/sim";
+import { place } from "./sim/build";
 import { audio } from "./audio";
 import { detectLang, setLang } from "./i18n";
 import { saveWorld, loadStore, store } from "./store";
@@ -49,4 +50,4 @@ if (new URLSearchParams(location.search).get("record") === "1") {
 }
 
 // for tests and pictures
-(window as unknown as { hub: unknown }).hub = { app, store, starter, accept: acceptContract, startGame, enterWorld, setTool, demoWorld, runBot, step, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };
+(window as unknown as { hub: unknown }).hub = { app, store, starter, accept: acceptContract, startGame, enterWorld, setTool, demoWorld, runBot, step, place, makeOffer, showMenu, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };

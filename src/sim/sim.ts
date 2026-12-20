@@ -140,6 +140,7 @@ export function acceptContract(w: World, id: number, band: Band = "any"): boolea
   if (!soon && !c.cargo && hr > 5 && hr < 20) {
     const f = addSpecialFlight(w, c.cls, c.airline, undefined, 78 + w.rng.range(0, 10));
     f.contract = c.id; f.city = c.cities[0];
+    if (c.intl) f.intl = true;
   }
   w.flags.contracts = (w.flags.contracts ?? 0) + 1;
   unlock(w, "first-contract");

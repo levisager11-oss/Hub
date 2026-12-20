@@ -66,7 +66,7 @@ j={
  "notes":NOTES,
  "score_order":"high","score_format":"points","folder":"dist","creations":True,
  "cover_image":"toki/cover.jpg",
- "screenshots":["toki/shot-1.jpg","toki/shot-2.jpg","toki/shot-3.jpg","toki/shot-4.jpg"],
+ "screenshots":["toki/shot-1.jpg","toki/shot-2.jpg","toki/shot-3.jpg","toki/shot-4.jpg","toki/shot-5.jpg"],
  "achievements":[{"id":a[0],"name":a[2],"name_de":a[3],"description":a[4],"description_de":a[5],"icon":a[1]} for a in A],
  "boards":[
   {"id":"","name":"Airport score","name_de":"Flughafen-Punkte"},

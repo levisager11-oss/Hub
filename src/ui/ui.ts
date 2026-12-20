@@ -9,7 +9,7 @@ import { bulldozeAt, unlocked, upgrade, upgradeCost } from "../sim/build";
 import { runwayFits } from "../sim/flights";
 import { servers } from "../sim/pax";
 import { problems, type Warn } from "../sim/warn";
-import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, declineOffer, decide, goalProgress, medalProgress, nightOk, perDay, progressOf, repayLoan, scoreBase, season, takeLoan, weekRating, type Band, type Progress } from "../sim/sim";
+import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, declineOffer, decide, goalProgress, goalValue, medalProgress, nightOk, perDay, repayLoan, scoreBase, season, takeLoan, weekRating, type Band, type Progress } from "../sim/sim";
 import { HOUR, type Building, type Contract, type Flight, type PlaneClass } from "../sim/types";
 import { clock, infra, type World } from "../sim/world";
 import { saveStore, saveWorld, store, weekNow } from "../store";
@@ -449,7 +449,10 @@ function goalsPanel(w: World): string {
   let week = "", rating = "";
   if (w.mode === "career" || w.mode === "airport") {
     const wk = w.rt.week, left = weekNow().left;
-    if (wk) week = `<h3>${t("wk.title")}</h3>${goalRows(progressOf(w, wk.goals), (k) => !!(wk.done & (1 << k)), (k) => `${t(["wk.easy", "wk.medium", "wk.hard"][k])} · ${t("wk.reward", { n: money(WEEK_REWARD[k]) })}`)}<p class="dim">${left <= 1 ? t("wk.left1") : t("wk.left", { n: left })}</p>`;
+    // today's numbers: a goal of the week counts at the end of a day that reached it
+    const today = wk?.goals.map((goal) => { const value = goalValue(w, goal, w.stats); return { goal, value, done: false }; }) ?? [];
+    const live = (k: number) => !!wk && (!!(wk.done & (1 << k)) || (wk.goals[k].kind !== "ontime" && wk.goals[k].kind !== "sat" && today[k].value >= wk.goals[k].n));
+    if (wk) week = `<h3>${t("wk.title")}</h3>${goalRows(today, live, (k) => `${t(["wk.easy", "wk.medium", "wk.hard"][k])} · ${t("wk.reward", { n: money(WEEK_REWARD[k]) })}`)}<p class="dim">${left <= 1 ? t("wk.left1") : t("wk.left", { n: left })}</p>`;
     const r = weekRating(w);
     rating = `<h3>${t("rt.title")}</h3>${w.history.length < 7 ? `<p class="dim">${t("rt.wait", { n: 7 - w.history.length })}</p>` : `<div class="stats3 two"><div><b>${num(r)}</b><span>${t("rt.now")}</span></div><div><b>${num(w.best.rating)}</b><span>${t("rt.best")}</span></div></div><p class="dim">${t("rt.text")}</p>`}`;
   }
