@@ -1,5 +1,5 @@
 // Planes: approach, landing, taxiing on the taxiway graph, turnaround, take-off.
-import { AIRLINES, DIFFS, PLANES } from "./defs";
+import { AIRLINES, AIRPORT, DIFFS, PLANES } from "./defs";
 import { DAY, HOUR, W, H, S_APRON, S_RUNWAY, S_TAXI, type Building, type Flight, type Plane, type PlaneClass } from "./types";
 import { clock, earn, idx, infra, note, pay, stat, unlock, type RunwayInfo, type StandInfo, type World } from "./world";
 import { spawnArrivals, flightGone } from "./pax";
@@ -171,6 +171,7 @@ export function makeFlights(w: World, day: number, only?: { id: number }) {
         no: al.code + (100 + w.rng.int(880)), city: w.rng.pick(c.cities), arr, dep: arr + d.turn + 14,
         status: "scheduled", stand: 0, paxIn: pax, paxOut, spawned: 0, boarded: 0, missed: 0, left: -1, plane: 0, toDeboard: 0, delayMin: 0,
       };
+      if (c.intl) f.intl = true;
       w.flights.push(f);
     }
   }
@@ -208,9 +209,16 @@ function pickStand(w: World, f: Flight, rws: RunwayInfo[]): { stand: Building; r
   return best;
 }
 
+/** The city airport's noise rule: no take-offs or landings from 23:00 to 06:00. */
+export function curfew(w: World): boolean {
+  if (!AIRPORT[w.ap]?.curfew) return false;
+  const hour = w.time / HOUR;
+  return hour >= 23 || hour < 6;
+}
 function usableRunways(w: World, cls: PlaneClass): RunwayInfo[] {
   const inf = infra(w);
   const hour = w.time / HOUR;
+  if (curfew(w)) return [];
   const maxRw = inf.tower >= 3 ? 6 : inf.tower === 2 ? 2 : 1;
   const all = inf.runways.filter((r) => runwayFits(r, cls) && (!r.grass || (hour >= 5.5 && hour <= 21.5)));
   // without a bigger tower only the first runways are in use
@@ -304,6 +312,7 @@ function noRunwayWhy(w: World, cls: PlaneClass): string {
   const inf = infra(w), hour = w.time / HOUR;
   const fit = inf.runways.filter((r) => runwayFits(r, cls));
   if (!fit.length) return "short";
+  if (curfew(w)) return "curfew";
   if (fit.every((r) => r.grass) && !(hour >= 5.5 && hour <= 21.5)) return "dark";
   return "tower";
 }
@@ -691,6 +700,7 @@ export function stepFlights(w: World, dt: number) {
           p.path = path; p.pi = 0; p.state = "taxiIn"; p.wait = 0; p.t = 0; markFlow(w, p); w.rt.plans?.delete(p.id);
           if (w.stats.flights === 0 && !w.flags.landed) { /* first landing ever */ }
           w.flags.landed = (w.flags.landed ?? 0) + 1;
+          if (w.flags.landed === 1) stat(w, "first-landing");
           unlock(w, "first-landing");
           if (d.jet) unlock(w, "first-jet");
           if (p.cls >= 4) unlock(w, "first-widebody");
@@ -755,8 +765,9 @@ export function stepFlights(w: World, dt: number) {
             } else {
               p.delay += dt;
               // a grass strip has no lights: at night the plane waits for the morning, the taxiways are fine
-              const dark = !usableRunways(w, p.cls).length && inf.runways.some((r) => r.grass && runwayFits(r, p.cls));
-              if (dark) { if (!darkTold.has(p.id)) { darkTold.add(p.id); note(w, "n.dark", "info", { no: f.no }); } }
+              const quiet = curfew(w);
+              const dark = !quiet && !usableRunways(w, p.cls).length && inf.runways.some((r) => r.grass && runwayFits(r, p.cls));
+              if (dark || quiet) { if (!darkTold.has(p.id)) { darkTold.add(p.id); note(w, quiet ? "n.curfew" : "n.dark", "info", { no: f.no }); } }
               else if (Math.floor(p.t) % 20 === 0 && Math.floor(p.t - dt) % 20 !== 0) { const b = w.b.get(p.stand); note(w, "n.noroute", "bad", { no: f.no }, b ? b.x + b.w / 2 : undefined, b ? b.y + b.h / 2 : undefined); }
             }
           } else p.delay += dt;
@@ -840,7 +851,9 @@ function settle(w: World, f: Flight, p: Plane, fuelOk: boolean) {
   pay(w, "staff", d.fee * 0.42 + (f.cargo ? 0 : (f.paxIn + f.boarded * d.group) * 1.1));
   if (!f.cargo) {
     const st = infra(w).stands.get(f.stand);
-    earn(w, "pax", (f.paxIn + f.boarded * d.group) * 3.6 * (st?.bridge ? 1.15 : 1));
+    // international passengers pay more (and need passport control)
+    earn(w, "pax", (f.paxIn + f.boarded * d.group) * 3.6 * (st?.bridge ? 1.15 : 1) * (f.intl ? 1.5 : 1));
+    if (f.intl) w.stats.intl = (w.stats.intl ?? 0) + 1;
     w.stats.paxOut += Math.min(f.paxOut, f.boarded * d.group);
   } else { w.stats.cargo++; earn(w, "cargo", d.fee * 0.9); }
   if (fuelOk) earn(w, "fuel", d.fuel * (w.flags.fuelDear ? 0.55 : 1));

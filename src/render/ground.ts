@@ -1,7 +1,7 @@
 // The ground: grass, trees, water, town, concrete, runways with their markings, taxi lines and stands.
 // Drawn once per chunk into an offscreen canvas and redrawn only when something in it changed.
 import { BDEF } from "../sim/defs";
-import { W, H, ROAD_Y, S_APRON, S_FLOOR, S_HIGHWAY, S_NONE, S_ROAD, S_RUNWAY, S_STAND, S_TAXI, T_FIELD, T_TOWN, T_TREES, T_WATER, type Building } from "../sim/types";
+import { W, H, ROAD_Y, S_APRON, S_FLOOR, S_HIGHWAY, S_NONE, S_ROAD, S_RUNWAY, S_STAND, S_TAXI, T_FIELD, T_ROCK, T_TOWN, T_TREES, T_WATER, type Building } from "../sim/types";
 import { infra, ownedAt, type World } from "../sim/world";
 
 export const CH = 16;
@@ -168,6 +168,16 @@ function drawChunk(w: World, c: HTMLCanvasElement, cx: number, cy: number, res: 
       if (detail) { g.fillStyle = "rgba(0,0,0,0.07)"; for (let s = 0.1; s < 1; s += 0.25) g.fillRect(x + s, y, 0.07, 1); }
     } else if (t === T_TOWN) {
       g.fillStyle = "#8a9a6a"; g.fillRect(x, y, 1.02, 1.02);
+    } else if (t === T_ROCK) {
+      // bare rock of the mountains: grey, lighter on the upper left of each crag
+      const k = hash2(x >> 1, y >> 1, 31), deep = Math.min(1, ((x < 88 ? x : W - x) + y * 0.3) / 60);
+      g.fillStyle = k < 0.33 ? "#8b8a84" : k < 0.66 ? "#7d7c77" : "#96948c";
+      g.fillRect(x, y, 1.02, 1.02);
+      g.fillStyle = `rgba(40,40,45,${0.18 - deep * 0.12})`; g.fillRect(x, y, 1.02, 1.02);
+      if (detail) {
+        g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(x + hash2(x, y, 32) * 0.5, y + hash2(x, y, 33) * 0.5, 0.4, 0.12);
+        g.fillStyle = "rgba(0,0,0,0.14)"; g.fillRect(x + hash2(x, y, 34) * 0.6, y + 0.55 + hash2(x, y, 35) * 0.3, 0.35, 0.1);
+      }
     }
   }
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {

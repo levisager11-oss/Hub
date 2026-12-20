@@ -192,6 +192,16 @@ p { margin: 4px 0; }
 .goal u { background: var(--sign); } .goal.done u { background: var(--good); }
 .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .stats3 div { padding: 8px 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); text-align: center; }
+.stats3.two { grid-template-columns: repeat(2, 1fr); }
+.goal small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); margin-bottom: 1px; }
+.coins { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 4px; }
+.coin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; opacity: 0.35; display: inline-block; }
+.coin.m1 { color: #d0915a; } .coin.m2 { color: #cfd6dc; } .coin.m3 { color: #f0c43e; }
+.coin.won { background: currentColor; opacity: 1; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25); }
+h2 .coins .coin { width: 18px; height: 18px; }
+.tag { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 5px; border-radius: 5px; background: #3d4f8f; color: #e8ecff; vertical-align: 2px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; font-size: 12px; color: var(--dim); }
+.field input { min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.3); color: var(--text); font: inherit; font-size: 15px; }
 .stats3 b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; } .stats3 span { font-size: 11px; color: var(--dim); }
 .log { padding: 5px 8px; border-left: 3px solid #6d7c8f; font-size: 12.5px; background: rgba(255, 255, 255, 0.04); border-radius: 0 6px 6px 0; }
 .log.good { border-left-color: var(--good); } .log.bad { border-left-color: var(--bad); }
@@ -246,6 +256,18 @@ p { margin: 4px 0; }
 .dcard { text-align: left; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; display: flex; flex-direction: column; gap: 4px; }
 .dcard b { font-size: 15px; } .dcard span { font-size: 12px; color: var(--dim); }
 .dcard.on { border-color: var(--sign); background: rgba(255, 194, 51, 0.12); }
+.aplist { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.apcard { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
+.apcard p { margin: 4px 0 0; font-size: 13px; } .apcard p.dim { font-size: 12px; }
+.apcard.locked { opacity: 0.75; } .apcard.locked .aphead b { color: var(--dim); }
+.aphead { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .aphead b { font-size: 16px; }
+.mpanel.wide { width: min(720px, 100%); }
+.clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
+.ccard { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); padding-bottom: 8px; }
+.ccard img, .ccard .nopic { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: grid; place-items: center; background: #24303e; }
+.ccard .nopic .ic { width: 34px; height: 34px; color: var(--dim); }
+.cinfo { display: flex; flex-direction: column; padding: 6px 10px 0; min-width: 0; } .cinfo b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cinfo span { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccard .row { padding: 0 10px; margin-top: 6px; }
 .how { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; }
 @media (max-width: 480px) { .diffs { grid-template-columns: 1fr; } .sign b { font-size: 48px; } .sign .plane { width: 44px; height: 44px; } }
 

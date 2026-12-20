@@ -42,7 +42,7 @@ describe("toki.json", () => {
   });
   it("lists exactly the achievements and boards the game sends", () => {
     expect(j.achievements.map((a: { id: string }) => a.id).sort()).toEqual([...ACHIEVEMENTS].sort());
-    expect(j.boards.map((b: { id: string }) => b.id).sort()).toEqual(["", "daily", "flights-day", "hard", "pax-day"]);
+    expect(j.boards.map((b: { id: string }) => b.id).sort()).toEqual(["", "city", "daily", "flights-day", "freight", "hard", "island", "pax-day", "rating", "valley"]);
     expect(j.boards.find((b: { id: string }) => b.id === "daily")?.day_list).toBe(true);
   });
 });

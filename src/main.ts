@@ -11,8 +11,9 @@ import { acceptContract, step } from "./sim/sim";
 import { audio } from "./audio";
 import { detectLang, setLang } from "./i18n";
 import { saveWorld, loadStore, store } from "./store";
-import { initMenu, showMenu } from "./ui/menu";
+import { initMenu, openCreation, refreshMenu, showMenu } from "./ui/menu";
 import { initUI } from "./ui/ui";
+import { toki } from "./toki";
 
 loadStore();
 setLang(store.settings.lang || detectLang());
@@ -40,6 +41,9 @@ if (new URLSearchParams(location.search).get("record") === "1") {
 } else {
   showMenu();
   startLoop();
+  // shared airports: show the menu's button once Toki says sharing works, open one when Toki asks
+  toki.onShare(() => refreshMenu());
+  toki.onCreation((id) => openCreation(id));
   // the airport behind the menu takes a moment to build: draw the menu first
   setTimeout(() => { startDemo(); }, 30);
 }

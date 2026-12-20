@@ -1,8 +1,8 @@
-import { BDEF, LAND_PRICE, TREE_COST, type BDef } from "./defs";
-import { W, H, BW, BH, ROAD_Y, S_BUILDING, S_FLOOR, S_NONE, S_RUNWAY, S_STAND, S_TAXI, S_APRON, S_ROAD, T_GRASS, T_TREES, T_WATER, type Building } from "./types";
-import { footprint, idx, inMap, note, ownedAt, pay, type World } from "./world";
+import { AIRPORT, BDEF, LAND_PRICE, TREE_COST, type BDef } from "./defs";
+import { W, H, BW, BH, ROAD_Y, S_BUILDING, S_FLOOR, S_NONE, S_RUNWAY, S_STAND, S_TAXI, S_APRON, S_ROAD, T_GRASS, T_TOWN, T_TREES, T_WATER, type Building } from "./types";
+import { footprint, idx, inMap, note, ownedAt, pay, solid, type World } from "./world";
 
-export type Why = "" | "land" | "water" | "occupied" | "money" | "locked" | "short" | "max" | "busy";
+export type Why = "" | "land" | "water" | "occupied" | "money" | "locked" | "short" | "max" | "busy" | "rock" | "town" | "dry";
 export interface Check { ok: boolean; why: Why; cost: number; tiles: number[]; trees: number[] }
 
 export const unlocked = (w: World, d: BDef) => w.mode === "sandbox" || d.tier <= w.tier;
@@ -12,6 +12,7 @@ function tileFree(w: World, x: number, y: number): Why {
   if (!inMap(x, y) || y >= ROAD_Y || !ownedAt(w, x, y)) return "land";
   const i = idx(x, y);
   if (w.terrain[i] === T_WATER) return "water";
+  if (solid(w.terrain[i])) return w.terrain[i] === T_TOWN ? "town" : "rock";
   if (w.surf[i] !== S_NONE || w.obj[i]) return "occupied";
   return "";
 }
@@ -113,10 +114,29 @@ export function rectTiles(x0: number, y0: number, x1: number, y1: number): numbe
   return out;
 }
 
+/** Landfill: water on your own land becomes grass. */
+function checkFill(w: World, tiles: number[]): Check {
+  const d = BDEF.landfill;
+  const out: Check = { ok: false, why: "", cost: 0, tiles: [], trees: [] };
+  let firstWhy: Why = "";
+  for (const i of tiles) {
+    const x = i % W, y = (i - x) / W;
+    if (!inMap(x, y) || y >= ROAD_Y || !ownedAt(w, x, y)) { firstWhy = firstWhy || "land"; continue; }
+    if (w.terrain[i] !== T_WATER || w.surf[i] !== S_NONE || w.obj[i]) { firstWhy = firstWhy || "dry"; continue; }
+    out.tiles.push(i);
+  }
+  out.cost = out.tiles.length * d.cost;
+  if (!out.tiles.length) out.why = firstWhy || "dry";
+  else if (!canPay(w, out.cost)) out.why = "money";
+  out.ok = !out.why;
+  return out;
+}
+
 export function checkPaint(w: World, type: string, tiles: number[]): Check {
   const d = BDEF[type];
   const out: Check = { ok: false, why: "", cost: 0, tiles: [], trees: [] };
   if (!unlocked(w, d)) { out.why = "locked"; return out; }
+  if (type === "landfill") return checkFill(w, tiles);
   let firstWhy: Why = "";
   for (const i of tiles) {
     const x = i % W, y = (i - x) / W;
@@ -136,6 +156,15 @@ export function paint(w: World, type: string, tiles: number[]): number {
   const c = checkPaint(w, type, tiles);
   if (!c.ok) return 0;
   const d = BDEF[type];
+  if (type === "landfill") {
+    for (const i of c.tiles) w.terrain[i] = T_GRASS;
+    pay(w, "build", c.cost, false);
+    w.undo.push({ ids: [], tiles: [], trees: [], water: c.tiles, cost: c.cost, day: w.day });
+    if (w.undo.length > 30) w.undo.shift();
+    w.rev++;
+    w.flags.built_landfill = (w.flags.built_landfill ?? 0) + c.tiles.length;
+    return c.tiles.length;
+  }
   for (const i of c.tiles) { w.surf[i] = d.surf!; if (w.terrain[i] === T_TREES) w.terrain[i] = T_GRASS; }
   pay(w, "build", c.cost, false);
   w.undo.push({ ids: [], tiles: c.tiles, trees: c.trees, cost: c.cost, day: w.day });
@@ -204,6 +233,9 @@ export function undo(w: World): boolean {
     if (busy(w, b)) { w.undo.push(u); return false; }
   }
   for (const t of u.tiles) if (w.occ[t]) { w.undo.push(u); return false; }
+  // filled water comes back only where nothing stands on it now
+  if (u.water?.some((t) => w.surf[t] !== S_NONE || w.obj[t])) { w.undo.push(u); return false; }
+  for (const t of u.water ?? []) w.terrain[t] = T_WATER;
   for (const id of u.ids) { const b = w.b.get(id); if (b) removeBuilding(w, b); }
   for (const t of u.tiles) w.surf[t] = S_NONE;
   for (const t of u.trees) w.terrain[t] = T_TREES;
@@ -231,7 +263,8 @@ export function upgrade(w: World, id: number): boolean {
 export function landPrice(w: World): number {
   let n = 0;
   for (let i = 0; i < w.owned.length; i++) n += w.owned[i];
-  return Math.round(LAND_PRICE * (1 + Math.max(0, n - 9) * 0.12));
+  const base = w.mode === "airport" ? AIRPORT[w.ap]?.land.length ?? 9 : 9;
+  return Math.round(LAND_PRICE * (1 + Math.max(0, n - base) * 0.12) * (AIRPORT[w.ap]?.landPrice ?? 1));
 }
 export function canBuyLand(w: World, block: number): boolean {
   if (block < 0 || block >= BW * BH || w.owned[block]) return false;

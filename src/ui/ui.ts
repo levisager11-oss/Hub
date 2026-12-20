@@ -1,18 +1,19 @@
 // The interface during play: top bar, navigation, panels, cards, messages.
-import { app, cancelTool, confirmPending, currentHint, doUndo, exitToMenu, finishTutorial, rotateTool, setTool, SPEEDS, tutorialCheck, tutorialNext } from "../app";
+import { app, cancelTool, confirmPending, currentHint, doUndo, exitToMenu, finishTutorial, rotateTool, setTool, shareData, SPEEDS, tutorialCheck, tutorialNext } from "../app";
 import { audio } from "../audio";
 import { getLang, hhmm, money, num, setLang, t, type Lang } from "../i18n";
 import { flyTo } from "../render/camera";
 import { daylight } from "../render/renderer";
-import { AIRLINES, BDEF, BUILDINGS, CITIES, CITIES_EN, DIFFS, PLANES, TIERS, type BDef, type Goal } from "../sim/defs";
+import { AIRLINES, AIRPORT, BDEF, BUILDINGS, CITIES, CITIES_EN, DIFFS, MEDAL_BONUS, MEDAL_REWARD, PLANES, TIERS, WEEK_REWARD, type BDef, type Goal } from "../sim/defs";
 import { bulldozeAt, unlocked, upgrade, upgradeCost } from "../sim/build";
 import { runwayFits } from "../sim/flights";
 import { servers } from "../sim/pax";
 import { problems, type Warn } from "../sim/warn";
-import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, declineOffer, decide, goalProgress, repayLoan, season, takeLoan, TIER_BONUS, type Band } from "../sim/sim";
+import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, declineOffer, decide, goalProgress, medalProgress, nightOk, perDay, progressOf, repayLoan, scoreBase, season, takeLoan, weekRating, type Band, type Progress } from "../sim/sim";
 import { HOUR, type Building, type Contract, type Flight, type PlaneClass } from "../sim/types";
 import { clock, infra, type World } from "../sim/world";
-import { saveStore, saveWorld, store } from "../store";
+import { saveStore, saveWorld, store, weekNow } from "../store";
+import { errCode, toki } from "../toki";
 import { icon, pic, tail } from "./icons";
 import { showMenu } from "./menu";
 
@@ -20,13 +21,18 @@ type Panel = "" | "build" | "flights" | "airlines" | "money" | "goals" | "view" 
 const st = {
   panel: "" as Panel, cat: "air" as BDef["cat"], flTab: "dep" as "dep" | "arr" | "table",
   bands: new Map<number, Band>(), cancelAsk: 0, noticeT: 0, tick: 0,
-  html: new Map<string, string>(), modal: "" as "" | "tier" | "over", tierShown: 0, dismissedOver: false,
+  html: new Map<string, string>(), modal: "" as "" | "tier" | "over" | "medal" | "share", tierShown: 0, dismissedOver: false,
+  /** sharing: the name typed, and how publishing went ("", "busy", "done" or an error code) */
+  shareName: "", shareMsg: "",
 };
 let root: HTMLElement;
 const el = (id: string) => document.getElementById(id)!;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export const city = (i: number) => { const n = CITIES[i % CITIES.length][0]; return getLang() === "en" ? CITIES_EN[n] ?? n : n; };
 export const tierName = (tier: number) => t("tier." + TIERS[Math.max(0, Math.min(TIERS.length - 1, tier - 1))].id);
+export const apName = (id: string) => t("ap." + id);
+/** Bronze, silver and gold as three small coins; the ones won are filled. */
+export const medalCoins = (n: number) => `<span class="coins" aria-label="${n}/3">${[1, 2, 3].map((k) => `<i class="coin m${k} ${n >= k ? "won" : ""}"></i>`).join("")}</span>`;
 
 function put(id: string, html: string): boolean {
   if (st.html.get(id) === html) return false;
@@ -53,6 +59,7 @@ export function initUI(r: HTMLElement) {
   app.ui.select = () => { if (app.sel || app.selPlane) { if (st.panel && narrow()) openPanel(""); } renderCard(); };
   app.ui.toast = toast;
   app.ui.tierUp = (tier) => { st.modal = "tier"; st.tierShown = tier; renderModal(); };
+  app.ui.medal = (n) => { st.modal = "medal"; st.tierShown = n; renderModal(); };
   app.ui.over = () => { st.modal = "over"; st.dismissedOver = false; renderModal(); };
   app.ui.daySummary = () => {
     const w = app.w; if (!w || !w.history.length) return;
@@ -130,6 +137,9 @@ function act(b: HTMLElement) {
     case "overmenu": st.modal = ""; renderModal(); exitToMenu(); showMenu(); break;
     case "overkeep": st.modal = ""; st.dismissedOver = true; renderModal(); break;
     case "toast": b.remove(); click = false; break;
+    case "share": openPanel(""); st.modal = "share"; st.shareMsg = ""; if (!st.shareName && w) st.shareName = w.title || t(w.mode === "airport" ? "ap." + w.ap : "menu.career"); renderModal(); break;
+    case "publish": publish(); break;
+    case "shareclose": st.modal = ""; renderModal(); break;
     default: click = false;
   }
   if (click) audio.play("ui_click", 0.6);
@@ -138,10 +148,20 @@ function act(b: HTMLElement) {
 }
 function onInput(e: Event) {
   const i = e.target as HTMLInputElement;
+  if (i.dataset.in === "shname") { st.shareName = i.value.slice(0, 40); return; }
   if (i.dataset.a === "vol") {
     if (i.dataset.v === "music") store.settings.music = Number(i.value); else store.settings.sfx = Number(i.value);
     audio.settings(store.settings); saveStore();
   }
+}
+function publish() {
+  const d = shareData();
+  const name = st.shareName.replace(/\s+/g, " ").trim();
+  if (!d || st.shareMsg === "busy") return;
+  if (!name) { st.shareMsg = "name"; renderModal(); return; }
+  st.shareMsg = "busy"; renderModal();
+  toki.share({ name, ...d }).then(() => { st.shareMsg = "done"; toki.event("creation-shared"); audio.play("contract_signed", 0.7); }, (e) => { st.shareMsg = errCode(e); })
+    .finally(() => { if (st.modal === "share") { st.html.delete("modal"); renderModal(); } });
 }
 function openPanel(p: Panel) {
   if (p && p !== st.panel) audio.play("ui_open", 0.5);
@@ -239,6 +259,7 @@ function renderCard() {
   const sv = servers(b);
   if (d.checkin && b.type !== "hut") lines.push(t("card.desks", { n: sv }));
   if (d.security && b.type !== "hut") lines.push(t("card.lanes", { n: sv }));
+  if (d.customs) lines.push(t("card.booths", { n: sv }));
   if (d.claim && b.type === "baggage") lines.push(t("card.belts", { n: d.claim * b.level }));
   if (sv) lines.push(t("card.queue", { n: (b.q?.length ?? 0) + (b.serving?.length ?? 0) }));
   if (d.seats) lines.push(t("card.seats", { a: Math.min(b.inside ?? 0, d.seats * b.level), b: d.seats * b.level }));
@@ -357,12 +378,14 @@ function flightsPanel(w: World): string {
 
 function payPerDay(w: World, c: Contract): number {
   const d = PLANES[c.cls], D = DIFFS[w.diff];
-  const per = c.cargo ? d.fee * c.pay * 1.5 + d.fee * 0.9 + d.fuel : d.fee * c.pay + d.pax * 0.72 * 2 * 5.2 + (infra(w).fuel ? d.fuel : 0);
+  const per = c.cargo ? d.fee * c.pay * 1.5 + d.fee * 0.9 + d.fuel : d.fee * c.pay + d.pax * 0.72 * 2 * 5.2 * (c.intl ? 1.35 : 1) + (infra(w).fuel ? d.fuel : 0);
   return per * c.slots.length * D.income;
 }
 function airlinesPanel(w: World): string {
   const offers = w.contracts.filter((c) => !c.active), active = w.contracts.filter((c) => c.active);
-  const head = (c: Contract) => { const al = AIRLINES[c.airline], d = PLANES[c.cls]; return `<div class="chead">${tail(al.col)}<div><b>${esc(al.name)}</b><span>${t("kind." + al.kind)} · ${c.cargo ? t("al.cargoPlane", { plane: d.name }) : t("al.plane", { plane: d.name, pax: d.pax })}</span></div></div>`; };
+  const head = (c: Contract) => { const al = AIRLINES[c.airline], d = PLANES[c.cls]; return `<div class="chead">${tail(al.col)}<div><b>${esc(al.name)}${c.intl ? ` <em class="tag">${t("al.intl")}</em>` : ""}</b><span>${t("kind." + al.kind)} · ${c.cargo ? t("al.cargoPlane", { plane: d.name }) : t("al.plane", { plane: d.name, pax: d.pax })}</span></div></div>`; };
+  const bands: [string, string][] = [["any", t("band.any")], ["morning", t("band.morning")], ["midday", t("band.midday")], ["evening", t("band.evening")]];
+  if (nightOk(w)) bands.push(["night", t("band.night")]);
   const load = dayLoad(w), tight = load.cap > 0 && load.flights >= load.cap * 0.6;
   const o = offers.map((c) => {
     const bl = blockers(w, c);
@@ -370,7 +393,7 @@ function airlinesPanel(w: World): string {
     const band = st.bands.get(c.id) ?? "any";
     const over = !bl.length && load.cap > 0 && load.flights + c.slots.length > load.cap ? `<p class="warn">${t("al.loadOver", { n: load.flights + c.slots.length, cap: load.cap })}</p>` : "";
     return `<div class="offer ${bl.length ? "blocked" : ""}">${head(c)}<p><b>${t("al.flights", { n: c.slots.length })}</b> · ${t("al.pays", { n: money(payPerDay(w, c)) })}</p>${over}
-      ${bl.length ? `<p class="warn">${t("al.need")}</p><ul class="need">${need}</ul>` : `<p class="dim">${t("al.slots")}${tight ? " " + t("al.quiet") : ""}</p>${seg("band", band, [["any", t("band.any")], ["morning", t("band.morning")], ["midday", t("band.midday")], ["evening", t("band.evening")]], `data-id="${c.id}"`)}`}
+      ${bl.length ? `<p class="warn">${t("al.need")}</p><ul class="need">${need}</ul>` : `<p class="dim">${t("al.slots")}${tight ? " " + t("al.quiet") : ""}</p>${seg("band", band, bands, `data-id="${c.id}"`)}${band === "night" ? `<p class="dim">${t("al.night")}</p>` : ""}`}
       <div class="row"><button class="btn pri ${bl.length ? "off" : ""}" data-a="accept" data-v="${c.id}">${icon("check")} ${t("al.accept")}</button><button class="btn" data-a="decline" data-v="${c.id}">${t("al.decline")}</button><span class="dim grow r nw">${t("al.expires", { n: Math.max(1, Math.round((c.expires - w.day) * 24 - w.time / HOUR)) })}</span></div></div>`;
   }).join("");
   const a = active.map((c) => `<div class="offer">${head(c)}<p><b>${t("al.flights", { n: c.slots.length })}</b> · ${c.slots.map((h) => String(h).padStart(2, "0") + ":00").join(" ")}</p>
@@ -401,16 +424,40 @@ function moneyPanel(w: World): string {
   return sheet(t("nav.money"), `<div class="big ${w.money < 0 ? "neg" : ""}"><span>${t("mo.balance")}</span><b>${money(w.money)}</b></div>${table(s, t("mo.today"))}${last ? table(last, t("mo.yesterday")) : ""}${chart}${loan}`);
 }
 
-function goalText(g: Goal): string { return t("goal." + g.kind, { n: num(g.n), plane: PLANES[Math.min(5, g.n)].name }); }
+export function goalText(g: Goal): string {
+  const text = t("goal." + g.kind, { n: g.kind === "shops" ? money(g.n) : num(g.n), plane: PLANES[Math.min(5, g.n)].name });
+  return g.min ? `${text} (${t(g.kind === "sat" ? "goal.minPax" : "goal.minFlights", { n: num(g.min) })})` : text;
+}
+/** Goals as rows with a bar; done overrides (goals of the week stay done once reached). */
+function goalRows(list: Progress[], done?: (k: number) => boolean, label?: (k: number) => string): string {
+  return list.map((g, k) => {
+    const ok = done ? done(k) : g.done;
+    const val = g.goal.kind === "shops" ? `${money(g.value)}` : num(g.value);
+    const inDay = perDay(g.goal) && g.goal.kind !== "ontime" && g.goal.kind !== "sat";
+    return `<div class="goal ${ok ? "done" : ""}"><span class="tick">${ok ? icon("check") : ""}</span><div>${label ? `<small>${label(k)}</small>` : ""}<b>${goalText(g.goal)}${inDay ? ` <em>${t("go.inDay")}</em>` : ""}</b><i><u style="width:${Math.round(Math.min(1, ok ? 1 : g.value / g.goal.n) * 100)}%"></u></i></div><em>${ok && done ? icon("check") : `${val}/${g.goal.kind === "shops" ? money(g.goal.n) : num(g.goal.n)}`}</em></div>`;
+  }).join("");
+}
 function goalsPanel(w: World): string {
   const n = dayNumbers(w.stats);
   const next = w.tier < TIERS.length ? TIERS[w.tier] : null;
   const gp = goalProgress(w);
-  const goals = w.mode === "career" && next ? `<h3>${t("go.next", { tier: tierName(w.tier + 1) })}</h3>${gp.map((g) => `<div class="goal ${g.done ? "done" : ""}"><span class="tick">${g.done ? icon("check") : ""}</span><div><b>${goalText(g.goal)}${g.goal.kind === "pax" || g.goal.kind === "flights" || g.goal.kind === "cargo" ? ` <em>${t("go.inDay")}</em>` : ""}</b><i><u style="width:${Math.round(Math.min(1, g.value / g.goal.n) * 100)}%"></u></i></div><em>${num(g.value)}/${num(g.goal.n)}</em></div>`).join("")}<p class="dim">${t("go.reward", { n: money(TIERS[w.tier - 1].reward * DIFFS[w.diff].income) })}</p>` : w.mode === "career" ? `<p>${t("go.top")}</p>` : "";
+  let goals = w.mode === "career" && next ? `<h3>${t("go.next", { tier: tierName(w.tier + 1) })}</h3>${goalRows(gp)}<p class="dim">${t("go.reward", { n: money(TIERS[w.tier - 1].reward * DIFFS[w.diff].income) })}</p>` : w.mode === "career" ? `<p>${t("go.top")}</p>` : "";
+  if (w.mode === "airport") {
+    const mp = medalProgress(w);
+    goals = `<h3>${t("go.medals")} ${medalCoins(w.medal)}</h3>${mp.length ? `<p><b>${t("go.medalNext", { medal: t("medal." + (w.medal + 1)) })}</b></p>${goalRows(mp)}<p class="dim">${t("go.reward", { n: money(MEDAL_REWARD[w.medal]) })}</p>` : `<p>${t("go.medalsAll")}</p>`}`;
+  }
+  let week = "", rating = "";
+  if (w.mode === "career" || w.mode === "airport") {
+    const wk = w.rt.week, left = weekNow().left;
+    if (wk) week = `<h3>${t("wk.title")}</h3>${goalRows(progressOf(w, wk.goals), (k) => !!(wk.done & (1 << k)), (k) => `${t(["wk.easy", "wk.medium", "wk.hard"][k])} · ${t("wk.reward", { n: money(WEEK_REWARD[k]) })}`)}<p class="dim">${left <= 1 ? t("wk.left1") : t("wk.left", { n: left })}</p>`;
+    const r = weekRating(w);
+    rating = `<h3>${t("rt.title")}</h3>${w.history.length < 7 ? `<p class="dim">${t("rt.wait", { n: 7 - w.history.length })}</p>` : `<div class="stats3 two"><div><b>${num(r)}</b><span>${t("rt.now")}</span></div><div><b>${num(w.best.rating)}</b><span>${t("rt.best")}</span></div></div><p class="dim">${t("rt.text")}</p>`}`;
+  }
   const today = `<h3>${t("go.todaySoFar")}</h3><div class="stats3"><div><b>${num(n.pax)}</b><span>${t("go.pax")}</span></div><div><b>${Math.round(n.sat)} %</b><span>${t("go.sat")}</span></div><div><b>${Math.round(n.ontime)} %</b><span>${t("go.ontime")}</span></div></div>`;
-  const score = w.mode === "career" ? `<h3>${t("go.score")}</h3><div class="big"><span>${t("go.scoreText", { a: num(TIER_BONUS[w.tier - 1]), b: num(w.best.points) })}</span><b>${num(Math.max(w.best.score, TIER_BONUS[w.tier - 1] + w.best.points))}</b></div><p class="dim">${t("go.dayPoints")}</p>` : w.mode === "daily" ? `<h3>${t("daily.title")}</h3><p>${t("daily.text")}</p><p class="dim">${t("hud.day", { n: w.day })}/3 · ${t("go.dayPoints")}</p>` : `<p class="dim">${t("sandbox.text")}</p>`;
+  const score = w.mode === "career" || w.mode === "airport" ? `<h3>${t("go.score")}</h3><div class="big"><span>${t(w.mode === "airport" ? "go.scoreTextAp" : "go.scoreText", { a: num(scoreBase(w)), b: num(w.best.points) })}</span><b>${num(Math.max(w.best.score, scoreBase(w) + w.best.points))}</b></div><p class="dim">${t("go.dayPoints")}</p>` : w.from !== undefined ? `<p class="dim">${t("sh.copy")}</p>` : w.mode === "daily" ? `<h3>${t("daily.title")}</h3><p>${t("daily.text")}</p><p class="dim">${t("hud.day", { n: w.day })}/3 · ${t("go.dayPoints")}</p>` : `<p class="dim">${t("sandbox.text")}</p>`;
   const rec = `<h3>${t("go.records")}</h3><div class="ledger"><div><span>${t("go.recPax")}</span><b>${num(w.best.paxDay)}</b></div><div><span>${t("go.recFlights")}</span><b>${num(w.best.flightsDay)}</b></div></div>`;
-  return sheet(t("nav.goals"), `<div class="big"><span>${t("go.class")}</span><b>${esc(tierName(w.tier))}</b></div>${goals}${today}${score}${rec}`);
+  const head = w.mode === "airport" ? `<div class="big"><span>${esc(tierName(w.tier))}</span><b>${esc(apName(w.ap))}</b></div>` : w.from !== undefined ? `<div class="big"><span>${t("menu.shared")}</span><b>${esc(w.title ?? "")}</b></div>` : `<div class="big"><span>${t("go.class")}</span><b>${esc(tierName(w.tier))}</b></div>`;
+  return sheet(t("nav.goals"), `${head}${goals}${today}${week}${rating}${score}${rec}`);
 }
 
 /** A warning or problem as text: tier numbers become tier names, `what` a text of its own. */
@@ -438,6 +485,7 @@ export function settingsBody(inGame: boolean): string {
     <h3>${t("set.quality")}</h3>${seg("quality", String(s.quality), [["0", t("set.q0")], ["1", t("set.q1")], ["2", t("set.q2")]])}
     <div class="row col"><button class="btn ${s.fps ? "on" : ""}" data-a="fps">${t("set.fps")}</button>
     ${inGame && app.w?.mode === "career" && app.w.tut > 8 ? `<button class="btn" data-a="tutagain">${t("set.tutorial")}</button>` : ""}
+    ${inGame && app.w && app.w.mode !== "daily" && toki.shareState() === "ready" ? `<button class="btn" data-a="share">${icon("share")} ${t("set.share")}</button>` : ""}
     ${inGame ? `<button class="btn pri" data-a="exit">${t("set.exit")}</button>` : ""}</div>`;
 }
 
@@ -453,7 +501,15 @@ function renderModal() {
   if (st.modal === "tier") {
     const tier = st.tierShown;
     const list = BUILDINGS.filter((b) => b.tier === tier).map((b) => `<div class="unl"><img src="${pic(b.id)}" alt=""><span>${t("b." + b.id)}</span></div>`).join("");
-    put("modal", `<div class="dim-bg"></div><div class="dialog"><span class="kicker">${t("tierup.title")}</span><h2>${esc(tierName(tier))}</h2><p>${t("go.reward", { n: money(TIERS[tier - 2].reward * DIFFS[w.diff].income) })}</p>${list ? `<h3>${t("tierup.new")}</h3><div class="unls">${list}</div>` : ""}<div class="row"><button class="btn pri" data-a="modalok">${t("tu.done")}</button></div></div>`);
+    put("modal", `<div class="dim-bg"></div><div class="dialog"><span class="kicker">${t("tierup.title")}</span><h2>${esc(tierName(tier))}</h2><p>${t("go.reward", { n: money(TIERS[tier - 2].reward * DIFFS[w.diff].income) })}</p>${list ? `<h3>${t("tierup.new")}</h3><div class="unls">${list}</div>` : ""}${tier >= TIERS.length ? `<p>${t("tierup.endless")}</p>` : ""}<div class="row"><button class="btn pri" data-a="modalok">${t("tu.done")}</button></div></div>`);
+  } else if (st.modal === "medal") {
+    const k = st.tierShown;
+    put("modal", `<div class="dim-bg"></div><div class="dialog"><span class="kicker">${t("medal.title")} · ${esc(apName(w.ap))}</span><h2>${medalCoins(k)} ${t("medal." + k)}</h2><p>${t("go.reward", { n: money(MEDAL_REWARD[k - 1]) })}</p><p class="dim">${k < 3 ? t("medal.next", { medal: t("medal." + (k + 1)) }) : t("medal.last") + " " + t("go.medalsAll")}</p><div class="row"><button class="btn pri" data-a="modalok">${t("tu.done")}</button></div></div>`);
+  } else if (st.modal === "share") {
+    const m = st.shareMsg, busy = m === "busy", done = m === "done";
+    const msg = !m ? "" : busy ? `<p class="dim">${t("sh.busy")}</p>` : done ? `<p class="good">${t("sh.done")}</p>` : `<p class="warn">${t("sh.e." + m)}</p>`;
+    put("modal", `<div class="dim-bg"></div><div class="dialog"><h2>${t("sh.title")}</h2><p class="dim">${t("sh.text")}</p>${done ? "" : `<label class="field"><span>${t("sh.name")}</span><input type="text" maxlength="40" data-in="shname" value="${esc(st.shareName)}"></label>`}${msg}
+      <div class="row">${done ? "" : `<button class="btn pri ${busy ? "off" : ""}" data-a="publish">${icon("share")} ${t("sh.publish")}</button>`}<button class="btn" data-a="shareclose">${t("sh.cancel")}</button></div></div>`);
   } else if (st.modal === "over") {
     if (w.over === "daily") {
       const r = w.dailyResult ?? { pax: 0, ontime: 0, sat: 0, score: 0 };
