@@ -15,10 +15,10 @@ export const HOUR = DAY / 24;
 export const DT = 1 / 30;
 
 export type Diff = "relaxed" | "normal" | "hard";
-export type Mode = "career" | "sandbox" | "daily";
+export type Mode = "career" | "sandbox" | "daily" | "airport";
 
 // terrain
-export const T_GRASS = 0, T_TREES = 1, T_WATER = 2, T_FIELD = 3, T_TOWN = 4;
+export const T_GRASS = 0, T_TREES = 1, T_WATER = 2, T_FIELD = 3, T_TOWN = 4, T_ROCK = 5;
 // surface
 export const S_NONE = 0, S_TAXI = 1, S_APRON = 2, S_ROAD = 3, S_RUNWAY = 4, S_FLOOR = 5, S_BUILDING = 6, S_HIGHWAY = 7, S_STAND = 8;
 
@@ -124,6 +124,8 @@ export interface Flight {
   left: number;
   plane: number;
   special?: "divert" | "medical" | "vip" | "charter";
+  /** international: passengers pass passport control */
+  intl?: boolean;
   /** arrival passengers still to step off */
   toDeboard: number;
   delayMin: number;
@@ -131,7 +133,7 @@ export interface Flight {
 
 export type PaxStage =
   | "enter" | "toCheckin" | "qCheckin" | "toSecurity" | "qSecurity" | "toWait" | "wait" | "toGate" | "atGate" | "board"
-  | "deplane" | "toClaim" | "qClaim" | "toExit" | "leave";
+  | "deplane" | "toClaim" | "qClaim" | "toExit" | "leave" | "toCustoms" | "qCustoms";
 
 export interface Pax {
   id: number;
@@ -174,6 +176,8 @@ export interface Contract {
   minRating: number;
   needsGate: boolean;
   cities: number[];
+  /** international: needs passport control, pays more per passenger */
+  intl?: boolean;
 }
 
 export interface DayStats {
@@ -186,6 +190,8 @@ export interface DayStats {
   missed: number;
   goArounds: number;
   night: number;
+  /** international flights handled (older saves do not have it) */
+  intl?: number;
 }
 
 export interface GameEvent {

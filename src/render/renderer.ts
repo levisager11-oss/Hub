@@ -99,7 +99,7 @@ function derive(w: World): Derived {
   for (const d of inf.doors) if (prev[d.road] !== -2) ends.add(d.road);
   for (const e of ends) { const r: number[] = []; for (let i = e; i >= 0 && r.length < 400; i = prev[i]) r.push(i); if (r.length > 1) routes.push(r.reverse()); }
   const town: Light[] = [];
-  for (let y = ROAD_Y + 2; y < H; y++) for (let x = 0; x < W; x++) if (w.terrain[y * W + x] === T_TOWN && hash2(x, y, 77) < 0.5) town.push({ x: x + 0.2 + hash2(x, y, 78) * 0.6, y: y + 0.2 + hash2(x, y, 79) * 0.6, k: 4 });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (w.terrain[y * W + x] === T_TOWN && hash2(x, y, 77) < 0.5) town.push({ x: x + 0.2 + hash2(x, y, 78) * 0.6, y: y + 0.2 + hash2(x, y, 79) * 0.6, k: 4 });
   der = { rev: w.rev, lights, floods, routes, corridors, town };
   return der;
 }

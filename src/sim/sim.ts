@@ -1,11 +1,11 @@
 // The game clock: one step of everything, day ends, contracts, weather, events, career, loans.
-import { AIRLINES, CITIES, DIFFS, PLANES, TIERS, type Goal } from "./defs";
+import { AIRLINES, AIRPORT, CITIES, DIFFS, MEDAL_BONUS, MEDAL_REWARD, PLANES, TIERS, WEEK_REWARD, type Goal } from "./defs";
 import { DAY, HOUR, type Contract, type DayStats, type PlaneClass, type Weather } from "./types";
 import { addSpecialFlight, makeFlights, missingFor, stepFlights, type Missing } from "./flights";
 import { flightGone, stepPax } from "./pax";
 import { clock, earn, emptyStats, infra, note, pay, stat, unlock, type World } from "./world";
 
-export const TIER_BONUS = [0, 500, 1500, 4000, 9000, 18000, 35000];
+export const TIER_BONUS = [0, 500, 1500, 4000, 9000, 18000, 35000, 60000];
 export const DAILY_DAYS = 3;
 
 export function step(w: World, dt: number) {
@@ -27,14 +27,18 @@ export function step(w: World, dt: number) {
 // ---------- contracts ----------
 export function maxClass(w: World): PlaneClass {
   if (w.mode === "sandbox") return 5;
-  return ([0, 1, 3, 3, 4, 5, 5][w.tier - 1] ?? 5) as PlaneClass;
+  return ([0, 1, 3, 3, 4, 5, 5, 5][w.tier - 1] ?? 5) as PlaneClass;
 }
 
 function slotsFor(w: World, n: number, cargo: boolean, cls: PlaneClass): number[] {
   const out: number[] = [];
+  const ap = AIRPORT[w.ap];
   for (let i = 0; i < n; i++) {
     let h: number;
-    if (cargo) h = w.rng.pick([22, 23, 0, 1, 2, 3, 4]);
+    // the city's noise rule: every flight lands by 19:00, so it is gone before 23:00
+    if (ap?.curfew) h = cargo ? 7 + w.rng.int(11) : w.rng.chance(0.5) ? w.rng.pick([6, 7, 8, 9, 16, 17, 18]) : 6 + w.rng.int(14);
+    else if (cargo && ap?.freight) h = w.rng.int(24);
+    else if (cargo) h = w.rng.pick([22, 23, 0, 1, 2, 3, 4]);
     else if (cls === 0) h = 7 + w.rng.int(12);
     else h = w.rng.chance(0.55) ? w.rng.pick([6, 7, 8, 9, 17, 18, 19, 20]) : 6 + w.rng.int(16);
     out.push(h);
@@ -52,6 +56,8 @@ export function makeOffer(w: World): Contract | null {
   const here = new Set(w.contracts.filter((c) => c.active).map((c) => c.airline));
   let pick = w.rng.pick(pool);
   if (here.has(pick.i) && w.rng.chance(0.6)) pick = w.rng.pick(pool);
+  // the freight hub: most offers come from freight airlines
+  if (AIRPORT[w.ap]?.freight && pick.a.kind !== "cargo" && w.rng.chance(0.7)) { const fr = pool.filter((p) => p.a.kind === "cargo"); if (fr.length) pick = w.rng.pick(fr); }
   const classes = pick.a.classes.filter((c) => c <= maxCls);
   // bigger planes more often once they are allowed
   const cls = classes[Math.min(classes.length - 1, Math.floor(Math.pow(w.rng.next(), 0.7) * classes.length))];
@@ -69,11 +75,13 @@ export function makeOffer(w: World): Contract | null {
     minRating: kind === "club" ? 0 : kind === "regional" ? 25 : kind === "lowcost" ? 35 : kind === "cargo" ? 30 : kind === "legacy" ? 48 : 58,
     needsGate: (kind === "legacy" && cls >= 3) || kind === "longhaul", cities,
   };
+  // from the mega hub on, long-haul flights come from overseas: they need passport control
+  if (kind === "longhaul" && (w.tier >= 7 || w.mode === "sandbox") && (pick.a.tier >= 7 || w.rng.chance(0.5))) { c.intl = true; c.pay = Math.round(c.pay * 110) / 100; }
   w.contracts.push(c);
   return c;
 }
 
-export type Blocker = Missing | "rating" | "gate";
+export type Blocker = Missing | "rating" | "gate" | "customs";
 /** Flights a day under contract, and how many the runways take without delays (about 16 each). */
 export function dayLoad(w: World): { flights: number; cap: number; hours: number[]; peak: number; peakHour: number } {
   let flights = 0, peak = 0, peakHour = 0;
@@ -86,6 +94,7 @@ export function blockers(w: World, c: Contract): Blocker[] {
   const out: Blocker[] = [...missingFor(w, c.cls, c.cargo)];
   if (w.rep < c.minRating) out.push("rating");
   if (c.needsGate && !gateFor(w, PLANES[c.cls].stand)) out.push("gate");
+  if (c.intl && !infra(w).customs.length) out.push("customs");
   return out;
 }
 function gateFor(w: World, size: number): boolean {
@@ -93,21 +102,32 @@ function gateFor(w: World, size: number): boolean {
   return false;
 }
 
-export type Band = "any" | "morning" | "midday" | "evening";
+export type Band = "any" | "morning" | "midday" | "evening" | "night";
+/** Night flights: the quiet hours pay more, but need an asphalt runway (grass has no lights). Not at the city airport. */
+export const nightOk = (w: World) => (w.tier >= 4 || w.mode === "sandbox") && !AIRPORT[w.ap]?.curfew;
+export function bandHours(w: World, band: Band): number[] {
+  if (band === "night") return [23, 0, 1, 2, 3, 4];
+  const last = AIRPORT[w.ap]?.curfew ? 19 : 21;
+  const [a, b] = band === "morning" ? [6, 10] : band === "midday" ? [11, 15] : [16, last];
+  const out: number[] = [];
+  for (let h = a; h <= b; h++) out.push(h);
+  return out;
+}
 export function acceptContract(w: World, id: number, band: Band = "any"): boolean {
   const c = w.contracts.find((c) => c.id === id && !c.active);
   if (!c || blockers(w, c).length) return false;
+  if (band === "night" && !nightOk(w)) band = "any";
   if (band !== "any" && !c.cargo) {
-    const [a, b] = band === "morning" ? [6, 10] : band === "midday" ? [11, 15] : [16, 21];
+    const hours = bandHours(w, band);
     // the quietest hours of that part of the day
     const busy = dayLoad(w).hours;
     c.slots = c.slots.map(() => {
-      let best = a, bv = 1e9;
-      for (let h = a; h <= b; h++) { const v = busy[h] + w.rng.range(0, 0.6); if (v < bv) { bv = v; best = h; } }
+      let best = hours[0], bv = 1e9;
+      for (const h of hours) { const v = busy[h] + w.rng.range(0, 0.6); if (v < bv) { bv = v; best = h; } }
       busy[best]++;
       return best;
     }).sort((x, y) => x - y);
-    c.pay = Math.round(c.pay * 95) / 100;
+    c.pay = Math.round(c.pay * (band === "night" ? 112 : 95)) / 100;
   }
   c.active = true; c.since = w.day; c.mood = 70;
   // today's remaining flights of this contract, and one soon so something happens
@@ -120,6 +140,7 @@ export function acceptContract(w: World, id: number, band: Band = "any"): boolea
   if (!soon && !c.cargo && hr > 5 && hr < 20) {
     const f = addSpecialFlight(w, c.cls, c.airline, undefined, 78 + w.rng.range(0, 10));
     f.contract = c.id; f.city = c.cities[0];
+    if (c.intl) f.intl = true;
   }
   w.flags.contracts = (w.flags.contracts ?? 0) + 1;
   unlock(w, "first-contract");
@@ -163,10 +184,13 @@ function stepWeather(w: World, dt: number) {
   w.snow += (snowTarget - w.snow) * Math.min(1, dt * (snowTarget ? 0.05 : 0.012));
   if (w.weatherT > 0) return;
   const s = season(w), rough = (w.tier >= 3 || w.mode !== "career") && w.eventsOn;
+  const map = AIRPORT[w.ap]?.map;
   const table: [Weather, number][] = [["clear", 5], ["cloudy", 3], ["rain", s === 1 ? 1 : 2]];
   if (rough) {
-    table.push(["storm", s === 1 ? 1.4 : 0.6], ["fog", s === 2 || s === 3 ? 1.5 : 0.5]);
-    if (s === 3) table.push(["snow", 3.5]);
+    // the island gets sea fog and gales but no snow; the valley gets fog and snow for half the year
+    const fog = (s === 2 || s === 3 ? 1.5 : 0.5) * (map === "island" || map === "valley" ? 2 : 1);
+    table.push(["storm", (s === 1 ? 1.4 : 0.6) * (map === "island" ? 1.6 : 1)], ["fog", fog]);
+    if (map === "valley" ? s >= 2 || s === 0 : s === 3 && map !== "island") table.push(["snow", map === "valley" && s !== 3 ? 2 : 3.5]);
   }
   let total = 0;
   for (const [, n] of table) total += n;
@@ -241,6 +265,35 @@ function requestDone(w: World, kind: number): boolean {
   return kind === 0 ? inf.cafe.length > 0 : kind === 1 ? inf.toilets.length >= 2 : kind === 2 ? inf.gatesWithBridge >= 2 : inf.shop.length >= 2;
 }
 
+// ---------- medals and the goals of the week ----------
+function medalCheck(w: World) {
+  const ap = AIRPORT[w.ap];
+  if (!ap) return;
+  // one day can win more than one medal
+  while (w.medal < ap.medals.length) {
+    const prog = medalProgress(w);
+    if (!prog.length || !prog.every((p) => p.done)) break;
+    earn(w, "bonus", MEDAL_REWARD[w.medal] / DIFFS[w.diff].income);
+    w.medal++;
+    note(w, "n.medal" + w.medal, "good", { money: MEDAL_REWARD[w.medal - 1] });
+    w.outbox.push({ type: "event", id: "_medal" });
+    stat(w, "airport-medal");
+    if (w.medal >= 3) unlock(w, "medal-gold");
+  }
+}
+function weekCheck(w: World, s: DayStats) {
+  const wk = w.rt.week;
+  if (!wk) return;
+  wk.goals.forEach((g, k) => {
+    if (wk.done & (1 << k) || goalValue(w, g, s) < g.n) return;
+    wk.done |= 1 << k;
+    earn(w, "bonus", WEEK_REWARD[k] / DIFFS[w.diff].income);
+    note(w, "n.week", "good", { money: WEEK_REWARD[k] });
+    w.outbox.push({ type: "event", id: "_week" });
+    stat(w, "weekly-goal");
+  });
+}
+
 // ---------- career ----------
 export function dayNumbers(s: DayStats) {
   const pax = s.paxIn + s.paxOut;
@@ -259,8 +312,11 @@ export function goalValue(w: World, g: Goal, s: DayStats | undefined): number {
   switch (g.kind) {
     case "pax": return n.pax;
     case "flights": return s ? s.flights : 0;
-    case "ontime": return Math.round(n.ontime);
-    case "sat": return Math.round(n.sat);
+    case "ontime": return g.min && (!s || s.flights + s.diverted < g.min) ? 0 : Math.round(n.ontime);
+    case "sat": return g.min && n.pax < g.min ? 0 : Math.round(n.sat);
+    case "intl": return s?.intl ?? 0;
+    case "night": return s ? s.night : 0;
+    case "shops": return Math.round(s?.income.shops ?? 0);
     case "rep": return Math.round(w.rep);
     case "airlines": return new Set(w.contracts.filter((c) => c.active).map((c) => c.airline)).size;
     case "cls": return (w.flags["cls" + g.n] ?? 0) > 0 ? g.n : 0;
@@ -269,16 +325,33 @@ export function goalValue(w: World, g: Goal, s: DayStats | undefined): number {
     case "gates": return inf.gatesWithBridge;
   }
 }
+/** Goals that count one day's numbers (the rest look at the airport as it is). */
+export const perDay = (g: Goal) => g.kind === "pax" || g.kind === "flights" || g.kind === "ontime" || g.kind === "sat" || g.kind === "cargo" || g.kind === "intl" || g.kind === "night" || g.kind === "shops";
+export type Progress = { goal: Goal; value: number; done: boolean };
 /** Best value of each goal over yesterday and today so far. */
-export function goalProgress(w: World): { goal: Goal; value: number; done: boolean }[] {
-  const t = TIERS[w.tier - 1];
-  if (!t) return [];
+export function progressOf(w: World, goals: Goal[]): Progress[] {
   const last = w.history[w.history.length - 1];
-  return t.goals.map((goal) => {
-    const perDay = goal.kind === "pax" || goal.kind === "flights" || goal.kind === "ontime" || goal.kind === "sat" || goal.kind === "cargo";
-    const value = perDay ? Math.max(goalValue(w, goal, last), goal.kind === "ontime" || goal.kind === "sat" ? 0 : goalValue(w, goal, w.stats)) : goalValue(w, goal, w.stats);
+  return goals.map((goal) => {
+    // on-time and satisfaction only count for a whole day
+    const value = perDay(goal) ? Math.max(goalValue(w, goal, last), goal.kind === "ontime" || goal.kind === "sat" ? 0 : goalValue(w, goal, w.stats)) : goalValue(w, goal, w.stats);
     return { goal, value, done: value >= goal.n };
   });
+}
+export function goalProgress(w: World): Progress[] {
+  const t = TIERS[w.tier - 1];
+  return t ? progressOf(w, t.goals) : [];
+}
+/** The next medal of this airport and how far its goals are (empty after gold). */
+export function medalProgress(w: World): Progress[] {
+  const goals = AIRPORT[w.ap]?.medals[w.medal];
+  return goals ? progressOf(w, goals) : [];
+}
+/** Average day points of the last 7 days: the rating to push once the goals are done. */
+export function weekRating(w: World): number {
+  if (w.history.length < 7) return 0;
+  let sum = 0;
+  for (const h of w.history.slice(-7)) sum += dayNumbers(h).points;
+  return Math.round(sum / 7);
 }
 
 function liveChecks(w: World) {
@@ -303,6 +376,8 @@ function liveChecks(w: World) {
 }
 
 export function score(w: World): number { return w.best.score; }
+/** The airport score: class bonus (or medal bonus at an airport) plus the best day. */
+export function scoreBase(w: World): number { return w.mode === "airport" ? MEDAL_BONUS[w.medal] ?? 0 : TIER_BONUS[w.tier - 1] ?? 0; }
 
 function endDay(w: World) {
   const D = DIFFS[w.diff], inf = infra(w), s = w.stats;
@@ -348,9 +423,11 @@ function endDay(w: World) {
   // records
   w.history.push(s);
   if (w.history.length > 30) w.history.shift();
-  if (w.mode === "career") {
-    if (n.pax > w.best.paxDay) { w.best.paxDay = n.pax; w.outbox.push({ type: "score", id: "pax-day", n: n.pax }); }
-    if (s.flights > w.best.flightsDay) { w.best.flightsDay = s.flights; w.outbox.push({ type: "score", id: "flights-day", n: s.flights }); }
+  const scored = w.mode === "career" || w.mode === "airport";
+  if (scored) {
+    // the career's records have lists of their own on Toki; an airport has its own list
+    if (n.pax > w.best.paxDay) { w.best.paxDay = n.pax; if (w.mode === "career") w.outbox.push({ type: "score", id: "pax-day", n: n.pax }); }
+    if (s.flights > w.best.flightsDay) { w.best.flightsDay = s.flights; if (w.mode === "career") w.outbox.push({ type: "score", id: "flights-day", n: s.flights }); }
     if (n.points > w.best.points) w.best.points = n.points;
     if (n.pax >= 1000) unlock(w, "pax-1000");
     if (n.pax >= 10000) unlock(w, "pax-10000");
@@ -362,13 +439,23 @@ function endDay(w: World) {
     if ((s.income.shops ?? 0) >= 5000) unlock(w, "shopping-mile");
     w.flags.cleanDays = s.diverted === 0 && s.flights >= 10 ? (w.flags.cleanDays ?? 0) + 1 : 0;
     if (w.flags.cleanDays >= 7) unlock(w, "no-diversions");
+    // the rating: a week of good days in a row, endless
+    const r = weekRating(w);
+    if (r > 0 && !w.flags.rated) { w.flags.rated = 1; stat(w, "rating-week"); }
+    if (r > w.best.rating) { w.best.rating = r; w.outbox.push({ type: "score", id: "rating", n: r }); }
+    weekCheck(w, s);
   }
   w.flags.stormLanded = 0;
 
-  if (w.mode === "career") {
+  if (w.mode === "airport") medalCheck(w);
+  if (scored) {
+    const sc = scoreBase(w) + w.best.points;
+    if (w.mode === "airport" && sc > w.best.score) { w.best.score = sc; w.outbox.push({ type: "score", id: w.ap, n: sc }); }
+  }
+  if (scored) {
     // tier up when every goal is met
     const prog = goalProgress(w);
-    if (w.tier < TIERS.length && prog.length && prog.every((p) => p.done)) {
+    if (w.mode === "career" && w.tier < TIERS.length && prog.length && prog.every((p) => p.done)) {
       const t = TIERS[w.tier - 1];
       w.tier++;
       if (w.mode === "career") w.money += t.reward * (w.diff === "hard" ? 0.7 : 1);
@@ -381,7 +468,7 @@ function endDay(w: World) {
       w.offerT = 2;
     }
     const sc = TIER_BONUS[w.tier - 1] + w.best.points;
-    if (sc > w.best.score) {
+    if (w.mode === "career" && sc > w.best.score) {
       w.best.score = sc;
       w.outbox.push({ type: "score", id: "", n: sc });
       if (w.diff === "hard") w.outbox.push({ type: "score", id: "hard", n: sc });

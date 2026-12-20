@@ -7,7 +7,7 @@ const cache = new Map<string, HTMLCanvasElement>();
 const M = 0.5; // margin around the sprite, in tiles
 
 export const ACCENT: Record<string, string> = {
-  hut: "#a8553a", checkin: "#2f6fc4", security: "#c0392b", concourse: "#1f9c8f", baggage: "#d98324", shop: "#c2478f", cafe: "#8a5a34", toilets: "#3aa6c9", info: "#5b6bd6", lounge: "#b8962e", corridor: "#8fa3b5",
+  hut: "#a8553a", checkin: "#2f6fc4", security: "#c0392b", concourse: "#1f9c8f", baggage: "#d98324", shop: "#c2478f", cafe: "#8a5a34", toilets: "#3aa6c9", info: "#5b6bd6", lounge: "#b8962e", corridor: "#8fa3b5", customs: "#3d4f8f",
 };
 
 export function buildingSprite(b: Building, res: number, inside: boolean): HTMLCanvasElement {
@@ -73,6 +73,7 @@ function terminalRoof(g: CanvasRenderingContext2D, type: string, U: number, V: n
   } else if (type === "baggage") {
     skylight(g, U * 0.15, V * 0.3, 0.45, V * 0.4); skylight(g, U * 0.85 - 0.45, V * 0.3, 0.45, V * 0.4);
   } else if (type === "security") skylight(g, U * 0.3, V * 0.3, U * 0.4, 0.4);
+  else if (type === "customs") { skylight(g, U * 0.2, V * 0.32, U * 0.25, 0.4); skylight(g, U * 0.55, V * 0.32, U * 0.25, 0.4); }
   if (detail) {
     const n = Math.max(1, Math.round((U * V) / 5)) + (level - 1);
     for (let k = 0; k < n; k++) {
@@ -247,6 +248,16 @@ function drawInside(g: CanvasRenderingContext2D, type: string, U: number, V: num
       shadowBox(x - 0.36, 0.25, 0.22, 0.95, "#7b838c"); shadowBox(x - 0.4, 0.5, 0.3, 0.42, "#3d444c");
       g.strokeStyle = "#c0392b"; g.lineWidth = 0.05; g.strokeRect(x + 0.05, 0.55, 0.3, 0.3);
     }
+  } else if (d.customs) {
+    // passport booths with a glass screen, and a line of posts for the queue
+    const n = d.customs * level;
+    for (let k = 0; k < n; k++) {
+      const x = ((k + 0.5) * U) / n;
+      shadowBox(x - 0.3, 0.3, 0.6, 0.42, "#e9ecf2"); g.fillStyle = acc; g.fillRect(x - 0.3, 0.3, 0.6, 0.08);
+      g.fillStyle = "rgba(140,190,220,0.8)"; g.fillRect(x - 0.22, 0.62, 0.44, 0.06);
+    }
+    g.fillStyle = "#59606a"; for (let x = 0.4; x < U - 0.3; x += 0.5) { g.beginPath(); g.arc(x, 1.15, 0.05, 0, 7); g.fill(); }
+    g.strokeStyle = acc; g.lineWidth = 0.03; g.beginPath(); g.moveTo(0.4, 1.15); g.lineTo(U - 0.4, 1.15); g.stroke();
   } else if (d.claim && type === "baggage") {
     const n = d.claim * level;
     for (let k = 0; k < n; k++) {

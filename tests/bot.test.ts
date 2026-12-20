@@ -12,6 +12,13 @@ describe("a scripted player", () => {
     expect(r.tierDay.length).toBeGreaterThanOrEqual(3);
     expect(r.stuck).toBe(0);
   }, 60000);
+  it("wins a medal at the mountain valley and the city airport", () => {
+    for (const ap of ["valley", "city"]) {
+      const r = runBot("normal", 6, 5, false, undefined, "career", ap);
+      expect(r.medalDay?.length ?? 0, ap).toBeGreaterThanOrEqual(1);
+      expect(r.stuck).toBe(0);
+    }
+  }, 60000);
   it("plays the same daily challenge the same way", () => {
     const a = runBot("normal", 2, 77, false, undefined, "daily"), b = runBot("normal", 2, 77, false, undefined, "daily");
     expect(a.money).toBe(b.money);

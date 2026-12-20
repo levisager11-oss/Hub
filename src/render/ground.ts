@@ -1,7 +1,7 @@
 // The ground: grass, trees, water, town, concrete, runways with their markings, taxi lines and stands.
 // Drawn once per chunk into an offscreen canvas and redrawn only when something in it changed.
 import { BDEF } from "../sim/defs";
-import { W, H, ROAD_Y, S_APRON, S_FLOOR, S_HIGHWAY, S_NONE, S_ROAD, S_RUNWAY, S_STAND, S_TAXI, T_FIELD, T_TOWN, T_TREES, T_WATER, type Building } from "../sim/types";
+import { W, H, ROAD_Y, S_APRON, S_FLOOR, S_HIGHWAY, S_NONE, S_ROAD, S_RUNWAY, S_STAND, S_TAXI, T_FIELD, T_ROCK, T_TOWN, T_TREES, T_WATER, type Building } from "../sim/types";
 import { infra, ownedAt, type World } from "../sim/world";
 
 export const CH = 16;
@@ -104,6 +104,14 @@ export function endFrame() {
 }
 export function clearGroundCache() { for (const v of cache.values()) v.c.width = 0; cache.clear(); pixels = 0; }
 
+/** Height step of mountain rock, 0..4, from smooth noise. */
+const rockStep = (x: number, y: number) => Math.floor(rockShade(x, y) * 5);
+function rockShade(x: number, y: number): number {
+  const S = 7, gx = Math.floor(x / S), gy = Math.floor(y / S), fx = x / S - gx, fy = y / S - gy;
+  const a = hash2(gx, gy, 41), b = hash2(gx + 1, gy, 41), c = hash2(gx, gy + 1, 41), d = hash2(gx + 1, gy + 1, 41);
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
 const isTaxi = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && w.surf[y * W + x] === S_TAXI;
 const surfAt = (w: World, x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? w.surf[y * W + x] : S_NONE);
 
@@ -168,6 +176,17 @@ function drawChunk(w: World, c: HTMLCanvasElement, cx: number, cy: number, res: 
       if (detail) { g.fillStyle = "rgba(0,0,0,0.07)"; for (let s = 0.1; s < 1; s += 0.25) g.fillRect(x + s, y, 0.07, 1); }
     } else if (t === T_TOWN) {
       g.fillStyle = "#8a9a6a"; g.fillRect(x, y, 1.02, 1.02);
+    } else if (t === T_ROCK) {
+      // bare rock in terraces: each step lit on its upper left, with a shadow below and to the right
+      const L = rockStep(x, y), k = hash2(x, y, 31) * 9;
+      const c = 104 + L * 13 + k;
+      g.fillStyle = `rgb(${c},${c - 3},${c - 9})`;
+      g.fillRect(x, y, 1.02, 1.02);
+      if (rockStep(x, y + 1) < L) { g.fillStyle = "rgba(25,25,30,0.32)"; g.fillRect(x, y + 0.62, 1.02, 0.4); }
+      if (rockStep(x + 1, y) < L) { g.fillStyle = "rgba(25,25,30,0.24)"; g.fillRect(x + 0.7, y, 0.32, 1.02); }
+      if (rockStep(x, y - 1) < L) { g.fillStyle = "rgba(255,255,245,0.16)"; g.fillRect(x, y, 1.02, 0.14); }
+      if (rockStep(x - 1, y) < L) { g.fillStyle = "rgba(255,255,245,0.12)"; g.fillRect(x, y, 0.12, 1.02); }
+      if (detail && hash2(x, y, 33) < 0.25) { g.fillStyle = "rgba(30,30,35,0.22)"; g.fillRect(x + hash2(x, y, 34) * 0.6, y + hash2(x, y, 35) * 0.8, 0.35, 0.06); }
     }
   }
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {

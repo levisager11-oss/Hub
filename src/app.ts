@@ -12,7 +12,9 @@ import { blockers, makeOffer, step } from "./sim/sim";
 import { BLOCK, BW, DT, H, ROAD_Y, W, type Mode, type Diff } from "./sim/types";
 import { createWorld, footprint, infra, stat, type World } from "./sim/world";
 import { demoWorld } from "./sim/bot";
-import { loadWorld, saveStore, saveWorld, store, todayKey } from "./store";
+import { weekGoals, type MapKind } from "./sim/defs";
+import { layoutOf, worldFromLayout } from "./sim/share";
+import { loadAirport, loadShared, loadWorld, saveStore, saveWorld, store, todayKey, weekNow } from "./store";
 import { toki } from "./toki";
 import { hashStr } from "./sim/rng";
 
@@ -39,26 +41,76 @@ export const app = {
   hour: -1,
   /** set by the interface */
   ui: {
-    changed: () => {}, frame: (_dt: number) => {}, tierUp: (_tier: number) => {}, over: () => {}, daySummary: () => {}, toast: (_text: string, _kind?: "info" | "good" | "bad") => {}, select: () => {}, toolChanged: () => {},
+    changed: () => {}, frame: (_dt: number) => {}, tierUp: (_tier: number) => {}, medal: (_n: number) => {}, over: () => {}, daySummary: () => {}, toast: (_text: string, _kind?: "info" | "good" | "bad") => {}, select: () => {}, toolChanged: () => {},
   },
 };
 
 const opts: RenderOpts = { t: 0, dt: 0, inside: "auto", overlay: "", ghost: null, land: false, sel: 0, selPlane: 0, hour: -1, quality: 1, money };
 
 // ---------- worlds ----------
-export function startGame(mode: Mode, diff: Diff, o: { map?: "meadow" | "lakes" | "forest"; events?: boolean } = {}) {
+export function startGame(mode: Mode, diff: Diff, o: { map?: MapKind; events?: boolean; airport?: string } = {}) {
   let w: World;
   if (mode === "daily") {
     const key = todayKey();
     w = createWorld({ seed: hashStr("hub-daily-" + key), mode, diff: "normal", dailyKey: key, events: true });
     w.tut = 99;
+  } else if (mode === "airport") {
+    w = createWorld({ seed: (Math.random() * 2 ** 31) | 0, mode, diff: "normal", airport: o.airport, events: true });
+    w.tut = 99;
+    toki.event("airport-start");
   } else {
     w = createWorld({ seed: (Math.random() * 2 ** 31) | 0, mode, diff, map: o.map, events: o.events });
     w.tut = mode === "career" && !store.settings.tutorialDone ? 0 : 99;
-    if (mode === "sandbox") toki.event("sandbox-start");
+    toki.event(mode === "sandbox" ? "sandbox-start" : "career-start");
   }
   enter(w);
   saveWorld(w);
+}
+export function resumeAirport(id: string): boolean {
+  const w = loadAirport(id);
+  if (!w) return false;
+  enter(w);
+  return true;
+}
+export function resumeShared(): boolean {
+  const w = loadShared();
+  if (!w) return false;
+  enter(w);
+  return true;
+}
+/** Opens a shared airport as a sandbox copy of its own (it replaces the last one opened). */
+export function openLayout(id: string, name: string, data: string): boolean {
+  const w = worldFromLayout(data, id, name);
+  if (!w) return false;
+  store.shared = { id, name: name.slice(0, 40), save: null };
+  toki.event("creation-opened");
+  enter(w);
+  saveWorld(w);
+  return true;
+}
+/** The current airport for Toki: its layout and a small picture from above. */
+export function shareData(): { data: string; picture: string; remixOf: string | null } | null {
+  const w = app.w;
+  if (!w) return null;
+  return { data: layoutOf(w), picture: snapshot(w), remixOf: w.from ?? null };
+}
+function snapshot(w: World): string {
+  const c = document.createElement("canvas");
+  const cw = 480, ch = 320;
+  c.width = cw; c.height = ch;
+  const g = c.getContext("2d", { alpha: false })!;
+  // frame everything built
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (const b of w.b.values()) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+  if (x1 <= x0) { x0 = 60; x1 = 116; y0 = 60; y1 = 100; }
+  const cam = newCam();
+  cam.vw = cw; cam.vh = ch;
+  cam.z = cam.tz = Math.max(2.5, Math.min(14, Math.min(cw / (x1 - x0 + 8), ch / (y1 - y0 + 8))));
+  cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
+  render(g, w, cam, 1, { ...opts, ghost: null, land: false, sel: 0, selPlane: 0, overlay: "", inside: "off", hour: 13, dt: 0 });
+  let u = c.toDataURL("image/webp", 0.8);
+  if (!u.startsWith("data:image/webp")) u = c.toDataURL("image/jpeg", 0.82);
+  return u;
 }
 export function resumeGame(which: "career" | "sandbox" | "daily"): boolean {
   const w = loadWorld(which);
@@ -67,8 +119,16 @@ export function resumeGame(which: "career" | "sandbox" | "daily"): boolean {
   return true;
 }
 export function enterWorld(w: World) { enter(w); }
+/** Hands this week's goals to the world (career and airports count them). */
+function setWeek(w: World) {
+  if (w.mode !== "career" && w.mode !== "airport") { w.rt.week = undefined; return; }
+  const wk = weekNow();
+  if (w.rt.week?.key === wk.key) return;
+  w.rt.week = { key: wk.key, goals: weekGoals(wk.key), done: wk.done };
+}
 function enter(w: World) {
   app.w = w; app.demo = null;
+  setWeek(w);
   clearGroundCache();
   app.tool = { kind: "none", type: "", rot: 0 }; app.pending = app.hover = null; app.sel = app.selPlane = 0; app.overlay = "";
   app.paused = false; app.speed = 1;
@@ -385,7 +445,9 @@ function drain(w: World) {
       else if (o.id === "_top") audio.play("prop_flyby", 0.5 * far, 1, 1500);
       else if (o.id === "_contract") audio.play("contract_signed", 0.8);
       else if (o.id === "_tier") { audio.play("tier_up", 0.9); app.ui.tierUp(w.tier); }
-      else if (o.id === "_day") { saveWorld(w); app.ui.daySummary(); }
+      else if (o.id === "_medal") { audio.play("tier_up", 0.9); saveWorld(w); app.ui.medal(w.medal); }
+      else if (o.id === "_week") { audio.play("cash", 0.8); if (w.rt.week && store.week.key === w.rt.week.key) { store.week.done |= w.rt.week.done; saveStore(); } }
+      else if (o.id === "_day") { saveWorld(w); setWeek(w); app.ui.daySummary(); }
     }
   }
   w.outbox.length = 0;

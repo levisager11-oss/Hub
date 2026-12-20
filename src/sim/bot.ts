@@ -3,8 +3,8 @@
 import { BDEF, PLANES } from "./defs";
 import { bulldozeAt, buyLand, checkPaint, checkPlace, checkRunway, lineTiles, paint, place, placeRunway, rectTiles, upgrade, upgradeCost } from "./build";
 import { acceptContract, blockers, cancelContract, dayLoad, dayNumbers, decide, declineOffer, makeOffer, step, takeLoan } from "./sim";
-import { DT, BW, HOUR, type Diff } from "./types";
-import { createWorld, infra, type World } from "./world";
+import { DT, BW, HOUR, W, S_NONE, T_WATER, type Diff } from "./types";
+import { createWorld, infra, ownedAt, solid, type World } from "./world";
 
 type Step = { tier: number; name: string; run: (w: World) => boolean; cost: (w: World) => number };
 
@@ -29,6 +29,11 @@ const RW = (type: string, x0: number, x1: number, tier: number): Step => ({
   run: (w) => {
     const old = [...w.b.values()].find((b) => BDEF[b.type].tool === "runway" && b.y === 66);
     if (old && old.type === type && old.x === x0 && old.w === x1 - x0 + 1) return true;
+    // only knock the old one down when the new one fits (water, rock or houses may be in the way)
+    for (let x = x0; x <= x1; x++) for (const y of [66, 67]) {
+      const i = y * W + x;
+      if (!ownedAt(w, x, y) || w.terrain[i] === T_WATER || solid(w.terrain[i]) || (w.obj[i] ? w.obj[i] !== old?.id : w.surf[i] !== S_NONE)) return false;
+    }
     if (old) {
       if (w.planes.length) return false;
       if (bulldozeAt(w, old.x, old.y) < 0) return false;
@@ -99,10 +104,10 @@ export function starter(w: World) {
   for (const s of PLAN.slice(0, 8)) s.run(w);
 }
 
-export interface BotResult { diff: Diff; tierDay: number[]; days: number; money: number; minMoney: number; bankrupt: boolean; lastPax: number; lastSat: number; lastOnTime: number; score: number; jams: number; diverted: number; stuck: number; avgOnTime?: number; flights30?: number; log: string[] }
+export interface BotResult { diff: Diff; medalDay?: number[]; tierDay: number[]; days: number; money: number; minMoney: number; bankrupt: boolean; lastPax: number; lastSat: number; lastOnTime: number; score: number; jams: number; diverted: number; stuck: number; avgOnTime?: number; flights30?: number; log: string[] }
 
-export function runBot(diff: Diff, days: number, seed = 5, verbose = false, probe?: (w: World) => void, mode: "career" | "daily" = "career"): BotResult {
-  const w = createWorld({ seed, mode, diff });
+export function runBot(diff: Diff, days: number, seed = 5, verbose = false, probe?: (w: World) => void, mode: "career" | "daily" = "career", airport?: string): BotResult {
+  const w = createWorld({ seed, mode: airport ? "airport" : mode, diff, airport });
   const res: BotResult = { diff, tierDay: [1], days: 0, money: 0, minMoney: w.money, bankrupt: false, lastPax: 0, lastSat: 0, lastOnTime: 0, score: 0, jams: 0, diverted: 0, stuck: 0, log: [] };
   let pi = 0, tick = 0, lastDay = 1, diverted = 0;
   while (w.day <= days && !w.over) {
@@ -115,6 +120,7 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false, prob
       if (verbose) res.log.push(`day ${h.day} tier ${w.tier} money ${Math.round(w.money)} pax ${n.pax} flights ${h.flights} ontime ${Math.round(n.ontime)} sat ${Math.round(n.sat)} div ${h.diverted} ga ${h.goArounds} missed ${h.missed} inc ${Math.round(n.income)} cost ${Math.round(n.cost)} rep ${Math.round(w.rep)} contracts ${w.contracts.filter((c) => c.active).length} step ${pi}/${PLAN.length} ${PLAN[pi]?.name ?? ""}`);
       res.lastPax = n.pax; res.lastSat = n.sat; res.lastOnTime = n.ontime;
       while (res.tierDay.length < w.tier) res.tierDay.push(w.day);
+      if (airport) { res.medalDay ??= []; while (res.medalDay.length < w.medal) res.medalDay.push(w.day); }
     }
     res.minMoney = Math.min(res.minMoney, w.money);
     if (tick % 45 !== 0) continue;

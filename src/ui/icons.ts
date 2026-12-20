@@ -38,6 +38,10 @@ const P: Record<string, string> = {
   info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.500v.500"/>',
   plane: '<path d="M21 12c0-.900-.800-1.500-2-1.500h-4.200L9.800 3.500H7.500l2.600 7H6L4.200 8.200H2.500l1.300 3.800-1.300 3.800h1.700L6 13.500h4.100l-2.600 7h2.300l5-7H19c1.200 0 2-.600 2-1.500z" fill="currentColor" stroke="none"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3 19.500c0-3.300 2.700-5.500 6-5.500s6 2.200 6 5.500M16 5.500a3 3 0 0 1 0 5.500M17.500 14.300c2.100.700 3.500 2.600 3.500 5.200"/>',
+  share: '<path d="M12 15V4M7.500 8.500L12 4l4.500 4.500M5 13v6.500h14V13"/>',
+  globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c2.400 2.300 3.500 5.200 3.500 8.500s-1.100 6.200-3.500 8.500c-2.400-2.300-3.500-5.200-3.500-8.500S9.600 5.800 12 3.500z"/>',
+  medal: '<circle cx="12" cy="15" r="5.500"/><path d="M8 3.500l2.500 6M16 3.500l-2.500 6M12 12.500v5"/>',
+  flag: '<path d="M5 21V4M5 4.500h12l-2.500 4 2.500 4H5"/>',
   calendar: '<rect x="3.500" y="5" width="17" height="15" rx="2"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
 };
 export function icon(name: string, cls = ""): string {
@@ -73,6 +77,13 @@ export function pic(type: string): string {
         if (type === "road") g.setLineDash([0.4, 0.3]);
         g.beginPath(); g.moveTo(0, 2); g.lineTo(4, 2); g.moveTo(2, 0); g.lineTo(2, 1.4); g.stroke();
       }
+    });
+  } else if (type === "landfill") {
+    tile(4, (g) => {
+      g.fillStyle = "#3f6f8f"; g.fillRect(0, 0, 4, 4);
+      g.fillStyle = "#c9bd8a"; g.beginPath(); g.moveTo(0, 4); g.lineTo(0, 1.2); g.quadraticCurveTo(1.6, 1.6, 2.6, 4); g.fill();
+      g.fillStyle = "#5d8a45"; g.beginPath(); g.moveTo(0, 4); g.lineTo(0, 1.6); g.quadraticCurveTo(1.3, 1.9, 2.1, 4); g.fill();
+      g.fillStyle = "#e2b33a"; g.fillRect(2.3, 0.7, 1.2, 0.7); g.fillStyle = "#33373d"; g.fillRect(2.4, 1.4, 0.35, 0.3); g.fillRect(3.05, 1.4, 0.35, 0.3);
     });
   } else if (type === "corridor") {
     tile(4, (g) => { g.fillStyle = "#b9b8b0"; g.fillRect(0, 0, 4, 4); for (let x = 0; x < 4; x++) roofTile(g, x, 1.5, false, x < 3, false, x > 0); roofTile(g, 2, 0.5, false, false, true, false); });

@@ -1,24 +1,26 @@
 {
   "title": "Hub",
   "slug": "hub",
-  "description": "Build an airport that works. Hub is an airport builder seen from above: you lay out runways, taxiways and stands tile by tile, put together a terminal from modules (check-in, security, gates, baggage claim, shops) and connect it to the road. Then you sign contracts with airlines and watch what you built come alive: planes land, taxi, get fuel and bags, passengers walk through your terminal as tiny people, queue, shop and board.\n\nEvery choice shows: a single taxiway jams, a short security line saves the morning rush, a second runway doubles your traffic. Day and night, rain, fog, snow and storms keep you busy, and airlines get moody when their flights are late.\n\nThree ways to play: Career (from a grass strip to a mega hub over seven tiers, on relaxed, normal or hard), Sandbox (unlimited money, everything unlocked) and the Daily challenge (the same map and offers for everyone, three days to get the best score). Made for phones and big screens, in English and German.",
-  "description_de": "Bau einen Flughafen, der funktioniert. Hub ist ein Aufbauspiel von oben: Du legst Pisten, Rollwege und Standplätze Feld für Feld an, setzt ein Terminal aus Modulen zusammen (Check-in, Kontrolle, Gates, Gepäckausgabe, Läden) und schliesst es an die Strasse an. Dann holst du Airlines mit Verträgen und siehst zu, wie alles lebendig wird: Flugzeuge landen, rollen und tanken, Passagiere laufen als winzige Figuren durchs Terminal, stehen an, kaufen ein und steigen ein.\n\nJede Entscheidung zeigt sich: Ein einzelner Rollweg staut sich, eine zweite Piste verdoppelt den Verkehr. Tag und Nacht, Regen, Nebel, Schnee und Gewitter halten dich auf Trab, und Airlines werden launisch, wenn ihre Flüge zu spät sind.\n\nDrei Spielarten: Karriere (von der Graspiste zum Mega-Drehkreuz in sieben Stufen; entspannt, normal oder schwer), Sandkasten (unbegrenzt Geld, alles frei) und die Tagesaufgabe (gleiche Karte für alle, drei Tage für die beste Punktzahl). Für Handy und grosse Bildschirme, deutsch und englisch.",
+  "description": "Build an airport that works. Hub is an airport builder seen from above: you lay out runways, taxiways and stands tile by tile, put together a terminal from modules (check-in, security, gates, baggage claim, shops) and connect it to the road. Then you sign contracts with airlines and watch what you built come alive: planes land, taxi, get fuel and bags, passengers walk through your terminal as tiny people, queue, shop and board.\n\nEvery choice shows: a single taxiway jams, a short security line saves the morning rush, a second runway doubles your traffic. Day and night, rain, fog, snow and storms keep you busy, and airlines get moody when their flights are late.\n\nCareer: from a grass strip to a world gateway with international and night flights. Airports: an island, a mountain valley, a city with noise rules and a freight hub, each with three medals. Plus goals of the week, an endless rating, sandbox, daily challenge and airports to share.",
+  "description_de": "Bau einen Flughafen, der funktioniert. Hub ist ein Aufbauspiel von oben: Du legst Pisten, Rollwege und Standplätze Feld für Feld an, setzt ein Terminal aus Modulen zusammen (Check-in, Kontrolle, Gates, Gepäckausgabe, Läden) und schliesst es an die Strasse an. Dann holst du Airlines mit Verträgen und siehst zu, wie alles lebendig wird: Flugzeuge landen, rollen und tanken, Passagiere laufen als winzige Figuren durchs Terminal, stehen an, kaufen ein und steigen ein.\n\nJede Entscheidung zeigt sich: Ein einzelner Rollweg staut sich, eine zweite Piste verdoppelt den Verkehr. Tag und Nacht, Regen, Nebel, Schnee und Gewitter halten dich auf Trab, und Airlines werden launisch, wenn ihre Flüge zu spät sind.\n\nKarriere: von der Graspiste zum Weltdrehkreuz mit internationalen Flügen und Nachtverkehr. Flughäfen: Insel, Bergtal, Stadt mit Lärmschutz und Frachtdrehkreuz, jeder mit drei Medaillen. Dazu Wochenziele, eine endlose Wertung, Sandkasten, Tagesaufgabe und Flughäfen zum Teilen.",
   "controls": "Mouse: drag to move the map, wheel to zoom. Pick something in Build and click to place it; drag to draw runways, taxiways, roads and floors. Right-click or Esc cancels, R rotates, B is the bulldozer, Ctrl+Z undoes, Space pauses, 1 to 3 set the speed.\nTouch: drag to move, pinch to zoom. Tap or drag to plan, then tap Build to confirm. Tap planes and buildings to see what they are doing.",
   "controls_de": "Maus: Ziehen bewegt die Karte, das Mausrad zoomt. Wähle etwas unter Bauen und klicke zum Platzieren; ziehe für Pisten, Rollwege, Strassen und Böden. Rechtsklick oder Esc bricht ab, R dreht, B ist der Abrissbagger, Strg+Z macht rückgängig, Leertaste pausiert, 1 bis 3 stellen das Tempo ein.\nTouch: Ziehen bewegt, zwei Finger zoomen. Tippe oder ziehe zum Planen und bestätige mit „Bauen“. Tippe Flugzeuge und Gebäude an, um zu sehen, was sie tun.",
   "category": "strategy",
   "engine": "TypeScript",
-  "version": "1.2",
-  "update_title": "Calmer traffic on the taxiways",
-  "notes": "- Planes now rarely drive through each other. A plane ready to leave waits at its stand while another comes towards it, and planes wait at a junction to let oncoming traffic pass.\n- Where there are two taxiways side by side, each direction takes its own by itself. Build a second taxiway next to a busy one, and more links between your runways, to help.\n- The Problems list under View shows where planes still had to squeeze past each other, with a button to go there.\n- A plane now crosses a runway only when there is room for all of it on the far side.",
+  "version": "2.0",
+  "update_title": "Hub 2.0: new airports and a world gateway",
+  "notes": "- Four new airports to build, each with its own map and rules: a small island where you fill in the sea for your runways, a narrow mountain valley with fog and snow, a city airport with noise rules and no flights at night, and a freight hub that works around the clock.\n- Every airport has a bronze, a silver and a gold medal to win. The airports open as your career grows, or with a medal at the one before.\n- The career goes further: after the mega hub comes the world gateway. Build passport control for international flights, and send flights out at night for better pay.\n- Goals of the week: three new goals every Monday, the same for everyone, with money as a reward.\n- A rating that never ends: the average of your last seven days. Push it as high as you can, with its own high-score list.\n- Share your airport on Toki, open airports other players built and build on a copy.\n- New in Build: landfill turns water on your land into ground.",
   "score_order": "high",
   "score_format": "points",
   "folder": "dist",
+  "creations": true,
   "cover_image": "toki/cover.jpg",
   "screenshots": [
     "toki/shot-1.jpg",
     "toki/shot-2.jpg",
     "toki/shot-3.jpg",
-    "toki/shot-4.jpg"
+    "toki/shot-4.jpg",
+    "toki/shot-5.jpg"
   ],
   "achievements": [
     {
@@ -244,6 +246,22 @@
       "description": "Seven days in a row without a diverted flight.",
       "description_de": "Sieben Tage in Folge ohne umgeleiteten Flug.",
       "icon": "🧭"
+    },
+    {
+      "id": "tier-gateway",
+      "name": "World gateway",
+      "name_de": "Weltdrehkreuz",
+      "description": "Reach the top class: world gateway, with international flights and night traffic.",
+      "description_de": "Erreiche die höchste Klasse: Weltdrehkreuz, mit internationalen Flügen und Nachtverkehr.",
+      "icon": "🛂"
+    },
+    {
+      "id": "medal-gold",
+      "name": "Gold standard",
+      "name_de": "Goldstandard",
+      "description": "Win the gold medal at one of the airports.",
+      "description_de": "Gewinne die Goldmedaille an einem der Flughäfen.",
+      "icon": "🥇"
     }
   ],
   "boards": [
@@ -278,6 +296,41 @@
       "id": "flights-day",
       "name": "Flights in one day",
       "name_de": "Flüge an einem Tag",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "rating",
+      "name": "Best rating (7 days)",
+      "name_de": "Beste Wertung (7 Tage)",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "island",
+      "name": "Island airport",
+      "name_de": "Inselflughafen",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "valley",
+      "name": "Mountain valley",
+      "name_de": "Bergtal",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "city",
+      "name": "City airport",
+      "name_de": "Stadtflughafen",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "freight",
+      "name": "Freight hub",
+      "name_de": "Frachtdrehkreuz",
       "score_order": "high",
       "score_format": "points"
     }

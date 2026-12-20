@@ -22,6 +22,8 @@ export interface BDef {
   /** services for passengers, numbers are per level */
   checkin?: number; security?: number; claim?: number; seats?: number;
   shop?: number; cafe?: number; lounge?: number; toilets?: number;
+  /** passport desks per level (international passengers) */
+  customs?: number;
   /** stand size 0..3 */
   stand?: number;
   /** surface code for painted things */
@@ -53,6 +55,7 @@ export const BUILDINGS: BDef[] = [
   B({ id: "cafe", cat: "term", tool: "place", w: 2, h: 2, cost: 5800, upkeep: 130, tier: 3, floor: true, height: 0.8, cafe: 18 }),
   B({ id: "info", cat: "term", tool: "place", w: 1, h: 1, cost: 1800, upkeep: 80, tier: 4, floor: true, height: 0.7 }),
   B({ id: "lounge", cat: "term", tool: "place", w: 3, h: 3, cost: 17000, upkeep: 440, tier: 5, floor: true, height: 1.0, lounge: 40, seats: 40 }),
+  B({ id: "customs", cat: "term", tool: "place", w: 4, h: 3, cost: 26000, upkeep: 520, tier: 7, floor: true, height: 0.9, rot: true, maxLevel: 3, customs: 2 }),
   // landside
   B({ id: "road", cat: "land", tool: "line", w: 1, h: 1, cost: 30, upkeep: 0.4, tier: 1, height: 0, surf: 3 }),
   B({ id: "carpark", cat: "land", tool: "place", w: 4, h: 3, cost: 4200, upkeep: 40, tier: 2, height: 0, rot: true, maxLevel: 3 }),
@@ -66,6 +69,8 @@ export const BUILDINGS: BDef[] = [
   B({ id: "ils", cat: "svc", tool: "place", w: 2, h: 2, cost: 15000, upkeep: 430, tier: 4, height: 1.6, max: 1 }),
   B({ id: "deice", cat: "svc", tool: "place", w: 4, h: 4, cost: 9500, upkeep: 250, tier: 4, height: 0.2, max: 2 }),
   B({ id: "cargo", cat: "svc", tool: "place", w: 6, h: 4, cost: 28000, upkeep: 680, tier: 5, height: 1.2, rot: true }),
+  // turns water into land (lakes, the island airport)
+  B({ id: "landfill", cat: "air", tool: "rect", w: 1, h: 1, cost: 160, upkeep: 0, tier: 2, height: 0 }),
 ];
 export const BDEF: Record<string, BDef> = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
 
@@ -124,6 +129,9 @@ export const AIRLINES: AirlineDef[] = [
   { name: "Jade Orient", code: "JO", col: ["#f7f7f4", "#0f8f6f", "#d1343a"], kind: "longhaul", classes: [4, 5], tier: 6 },
   { name: "Borealis Cargo", code: "BC", col: ["#f2f2f0", "#1b3f7a", "#e2572b"], kind: "cargo", classes: [1, 3, 4], tier: 5 },
   { name: "Packhorse Freight", code: "PF", col: ["#8d949c", "#f2c21a", "#2a2d31"], kind: "cargo", classes: [3, 4, 5], tier: 6 },
+  // intercontinental: from the mega hub on, their flights need passport control
+  { name: "Orion Pacific", code: "OP", col: ["#f3f4f7", "#23285e", "#e8a33d"], kind: "longhaul", classes: [4, 5], tier: 7 },
+  { name: "Coral Atlantic", code: "CT", col: ["#f6f3ee", "#e2624b", "#1d5f7a"], kind: "longhaul", classes: [4, 5], tier: 7 },
 ];
 
 /** Destinations: name and reach (0 short, 1 medium, 2 long). */
@@ -141,8 +149,9 @@ export const CITIES_EN: Record<string, string> = {
   "Mexiko-Stadt": "Mexico City", "Hongkong": "Hong Kong",
 };
 
-export type GoalKind = "pax" | "ontime" | "sat" | "airlines" | "cls" | "cargo" | "asphalt" | "gates" | "flights" | "rep";
-export interface Goal { kind: GoalKind; n: number }
+export type GoalKind = "pax" | "ontime" | "sat" | "airlines" | "cls" | "cargo" | "asphalt" | "gates" | "flights" | "rep" | "intl" | "night" | "shops";
+/** min: for on-time and satisfaction goals, the flights (or passengers) the day needs for it to count */
+export interface Goal { kind: GoalKind; n: number; min?: number }
 export interface TierDef { id: string; goals: Goal[]; reward: number }
 /** goals[] lead from this tier to the next one */
 export const TIERS: TierDef[] = [
@@ -152,7 +161,8 @@ export const TIERS: TierDef[] = [
   { id: "national", goals: [{ kind: "pax", n: 4200 }, { kind: "gates", n: 4 }, { kind: "ontime", n: 70 }], reward: 80000 },
   { id: "international", goals: [{ kind: "pax", n: 9000 }, { kind: "cls", n: 4 }, { kind: "cargo", n: 4 }, { kind: "sat", n: 65 }], reward: 160000 },
   { id: "major", goals: [{ kind: "pax", n: 14000 }, { kind: "airlines", n: 8 }, { kind: "cls", n: 5 }, { kind: "ontime", n: 72 }], reward: 300000 },
-  { id: "mega", goals: [{ kind: "pax", n: 25000 }, { kind: "sat", n: 75 }], reward: 500000 },
+  { id: "mega", goals: [{ kind: "pax", n: 20000 }, { kind: "intl", n: 8 }, { kind: "night", n: 8 }, { kind: "sat", n: 75 }], reward: 800000 },
+  { id: "gateway", goals: [], reward: 0 },
 ];
 
 export interface DiffDef {
@@ -178,7 +188,62 @@ export const ACHIEVEMENTS = [
   "first-landing", "first-contract", "tier-aerodrome", "tier-regional", "tier-national", "tier-international", "tier-major", "tier-mega",
   "first-jet", "first-widebody", "first-jumbo", "perfect-day", "pax-1000", "pax-10000", "pax-25000", "night-owl", "storm-rider", "full-house",
   "cargo-king", "happy-crowd", "daily-done", "daily-gold", "hard-regional", "hard-major", "two-runways", "shopping-mile", "debt-free", "no-diversions",
+  "tier-gateway", "medal-gold",
 ] as const;
+
+// ---------- airports: maps of their own, with rules and medals ----------
+export type MapKind = "meadow" | "lakes" | "forest" | "island" | "valley" | "city" | "freight";
+export interface AirportDef {
+  id: string;
+  map: MapKind;
+  /** the class the airport has: everything up to it can be built */
+  tier: number;
+  money: number;
+  /** career class that opens it (a bronze medal at the airport before it does too) */
+  opens: number;
+  /** land blocks owned at the start */
+  land: [number, number][];
+  /** no take-offs or landings from 23:00 to 06:00 */
+  curfew?: boolean;
+  /** freight airlines make most offers, and they fly at any hour */
+  freight?: boolean;
+  /** land costs this many times more */
+  landPrice?: number;
+  /** bronze, silver, gold */
+  medals: Goal[][];
+}
+const block = (x0: number, x1: number, y0: number, y1: number) => { const out: [number, number][] = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push([x, y]); return out; };
+export const AIRPORTS: AirportDef[] = [
+  { id: "island", map: "island", tier: 4, money: 160000, opens: 3, land: block(4, 6, 3, 6),
+    medals: [[{ kind: "pax", n: 1200 }, { kind: "flights", n: 8 }], [{ kind: "pax", n: 3500 }, { kind: "airlines", n: 4 }, { kind: "ontime", n: 75 }], [{ kind: "pax", n: 6500 }, { kind: "sat", n: 75 }, { kind: "ontime", n: 80 }]] },
+  { id: "valley", map: "valley", tier: 5, money: 220000, opens: 4, land: block(4, 6, 4, 6),
+    medals: [[{ kind: "pax", n: 2000 }, { kind: "ontime", n: 70 }], [{ kind: "pax", n: 5000 }, { kind: "sat", n: 70 }, { kind: "airlines", n: 5 }], [{ kind: "pax", n: 8500 }, { kind: "ontime", n: 80 }, { kind: "sat", n: 75 }]] },
+  { id: "city", map: "city", tier: 5, money: 260000, opens: 5, land: block(4, 6, 4, 6), curfew: true, landPrice: 1.8,
+    medals: [[{ kind: "pax", n: 3000 }, { kind: "ontime", n: 75 }], [{ kind: "pax", n: 6500 }, { kind: "ontime", n: 80 }, { kind: "sat", n: 72 }], [{ kind: "pax", n: 11000 }, { kind: "ontime", n: 85 }, { kind: "sat", n: 78 }]] },
+  { id: "freight", map: "freight", tier: 6, money: 300000, opens: 6, land: block(3, 7, 4, 6), freight: true,
+    medals: [[{ kind: "cargo", n: 8 }, { kind: "flights", n: 12 }], [{ kind: "cargo", n: 18 }, { kind: "ontime", n: 75 }], [{ kind: "cargo", n: 30 }, { kind: "ontime", n: 85 }, { kind: "pax", n: 3000 }]] },
+];
+export const AIRPORT: Record<string, AirportDef> = Object.fromEntries(AIRPORTS.map((a) => [a.id, a]));
+/** Money for each medal, and what each adds to the airport's score. */
+export const MEDAL_REWARD = [25000, 60000, 150000];
+export const MEDAL_BONUS = [0, 5000, 15000, 40000];
+
+// ---------- goals of the week: the same three for everyone, new every Monday (UTC) ----------
+const WEEK_POOL: Goal[][] = [
+  // easy: a small airfield can do it
+  [{ kind: "pax", n: 400 }, { kind: "flights", n: 8 }, { kind: "ontime", n: 90, min: 6 }, { kind: "sat", n: 75, min: 150 }, { kind: "shops", n: 600 }, { kind: "airlines", n: 3 }],
+  // medium: a regional or national airport
+  [{ kind: "pax", n: 3000 }, { kind: "flights", n: 28 }, { kind: "cargo", n: 4 }, { kind: "ontime", n: 85, min: 20 }, { kind: "sat", n: 78, min: 1500 }, { kind: "night", n: 3 }, { kind: "airlines", n: 6 }],
+  // hard: a big hub
+  [{ kind: "pax", n: 9000 }, { kind: "flights", n: 60 }, { kind: "cargo", n: 10 }, { kind: "ontime", n: 90, min: 40 }, { kind: "sat", n: 80, min: 6000 }, { kind: "night", n: 8 }, { kind: "shops", n: 12000 }],
+];
+export const WEEK_REWARD = [5000, 25000, 80000];
+/** This week's three goals, from a key like "2026-W51". */
+export function weekGoals(key: string): Goal[] {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return WEEK_POOL.map((pool, k) => { const r = Math.imul(h ^ (k * 0x9e3779b9), 2654435761) >>> 0; return pool[r % pool.length]; });
+}
 
 export const LAND_PRICE = 9000;
 export const TREE_COST = 35;

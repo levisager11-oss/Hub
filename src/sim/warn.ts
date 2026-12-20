@@ -8,7 +8,7 @@ import { fieldToDoors, footprint, idx, inMap, infra, tilesOf, type World } from 
 /** A text key and its values; a value named `tier` is a tier number the interface turns into its name. */
 export interface Warn { key: string; args?: Record<string, number | string>; x?: number; y?: number }
 
-const CLS_BY_TIER = [0, 1, 3, 3, 4, 5, 5];
+const CLS_BY_TIER = [0, 1, 3, 3, 4, 5, 5, 5];
 /** The first tier from which planes of this class come. */
 export const tierForClass = (c: number) => CLS_BY_TIER.findIndex((m) => m >= c) + 1;
 /** How many runways the tower runs at a level. */

@@ -27,6 +27,7 @@ export function serialize(w: World): string {
     contracts: w.contracts, ids: w.ids, stats: w.stats, history: w.history.slice(-14), weather: w.weather, wind: w.wind,
     events: w.events.filter((e) => e.id === "request" || e.id === "inspection"), ach: w.ach, best: w.best, flags: w.flags, rng: w.rng.s,
     tut: w.tut, dailyKey: w.dailyKey, eventsOn: w.eventsOn, played: Math.round(w.played), over: w.over, dailyResult: w.dailyResult,
+    ap: w.ap || undefined, medal: w.medal || undefined, from: w.from, title: w.title,
   });
 }
 
@@ -34,7 +35,7 @@ export function deserialize(json: string): World | null {
   try {
     const d = JSON.parse(json);
     if (!d || d.v !== SAVE_VERSION || typeof d.seed !== "number") return null;
-    const w = createWorld({ seed: d.seed, mode: d.mode, diff: d.diff, dailyKey: d.dailyKey, events: d.eventsOn });
+    const w = createWorld({ seed: d.seed, mode: d.mode, diff: d.diff, dailyKey: d.dailyKey, events: d.eventsOn, airport: d.ap });
     w.terrain = unrle(d.t, W * H); w.surf = unrle(d.s, W * H);
     w.owned = new Uint8Array(BW * BH); (d.o as number[]).forEach((v, i) => { if (i < w.owned.length) w.owned[i] = v; });
     w.b = new Map(); w.obj = new Uint16Array(W * H);
@@ -45,8 +46,9 @@ export function deserialize(json: string): World | null {
     }
     w.nextId = d.nextId; w.day = d.day; w.time = d.time; w.money = d.money; w.loan = d.loan; w.rep = d.rep; w.tier = d.tier;
     w.contracts = d.contracts ?? []; w.ids = d.ids; w.stats = d.stats ?? emptyStats(w.day); w.history = d.history ?? [];
-    w.weather = d.weather ?? "clear"; w.wind = d.wind ?? 1; w.events = d.events ?? []; w.ach = d.ach ?? []; w.best = { flightsDay: 0, ...d.best }; w.flags = d.flags ?? {};
+    w.weather = d.weather ?? "clear"; w.wind = d.wind ?? 1; w.events = d.events ?? []; w.ach = d.ach ?? []; w.best = { flightsDay: 0, rating: 0, ...d.best }; w.flags = d.flags ?? {};
     w.rng = new Rng(1); w.rng.s = d.rng; w.tut = d.tut ?? 99; w.played = d.played ?? 0; w.over = d.over ?? ""; w.dailyResult = d.dailyResult;
+    w.medal = d.medal ?? 0; w.from = typeof d.from === "string" ? d.from : undefined; w.title = typeof d.title === "string" ? d.title : undefined;
     w.flights = []; w.planes = []; w.pax = []; w.genDay = 0; w.rev++;
     return w;
   } catch {

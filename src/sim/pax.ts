@@ -27,6 +27,7 @@ export function servers(b: Building): number {
   if (b.type === "hut") return 2;
   if (d.checkin) return d.checkin * b.level;
   if (d.security) return d.security * b.level;
+  if (d.customs) return d.customs * b.level;
   if (d.claim) return d.claim * b.level * 4;
   return 0;
 }
@@ -92,6 +93,8 @@ export function flightGone(w: World, f: Flight) {
     if (p.flight !== f.id) continue;
     if (p.stage === "board") { f.boarded++; finish(w, p, false); continue; }
     if (p.stage === "deplane" || p.stage === "toClaim" || p.stage === "qClaim" || p.stage === "toExit" || p.stage === "leave") continue;
+    // arriving passengers at passport control are already here
+    if (p.spent) continue;
     dequeue(w, p);
     f.missed++; w.stats.missed += p.n;
     p.mood -= 45; p.stage = "toExit"; p.target = 0;
@@ -151,9 +154,12 @@ function moveTo(p: Pax, tx: number, ty: number, dt: number, speed = SPEED): bool
   return false;
 }
 
-function svcTime(kind: "checkin" | "security" | "claim", n: number): number {
-  return kind === "checkin" ? 0.5 + 0.12 * n : kind === "security" ? 0.6 + 0.14 * n : 1.2 + 0.1 * n;
+type Desk = "checkin" | "security" | "claim" | "customs";
+function svcTime(kind: Desk, n: number): number {
+  return kind === "checkin" ? 0.5 + 0.12 * n : kind === "security" ? 0.6 + 0.14 * n : kind === "customs" ? 0.55 + 0.13 * n : 1.2 + 0.1 * n;
 }
+/** International passengers pass passport control, when the airport has one. */
+const viaCustoms = (w: World, f: Flight | undefined) => !!f?.intl && infra(w).customs.length > 0;
 function enqueue(b: Building, p: Pax, stage: Pax["stage"], now: number) {
   (b.q ??= []).push(p.id);
   p.stage = stage; p.target = b.id; p.since = now;
@@ -220,7 +226,7 @@ export function stepPax(w: World, dt: number) {
   }
 
   // service desks
-  for (const b of inf.checkin.concat(inf.security, inf.claim)) {
+  for (const b of inf.checkin.concat(inf.security, inf.claim, inf.customs)) {
     if (!b.q) b.q = [];
     if (!b.serving) b.serving = [];
     for (let k = b.serving.length - 1; k >= 0; k--) {
@@ -231,7 +237,8 @@ export function stepPax(w: World, dt: number) {
       if (!p) continue;
       b.used = (b.used ?? 0) + p.n;
       if (p.stage === "qCheckin") { p.stage = "toSecurity"; p.target = 0; }
-      else if (p.stage === "qSecurity") { p.stage = "toWait"; p.target = 0; }
+      else if (p.stage === "qSecurity") { p.stage = viaCustoms(w, w.flights.find((f) => f.id === p.flight)) ? "toCustoms" : "toWait"; p.target = 0; }
+      else if (p.stage === "qCustoms") { p.stage = p.spent ? "toClaim" : "toWait"; p.target = 0; }
       else if (p.stage === "qClaim") { p.stage = "toExit"; p.target = 0; }
     }
     const n = servers(b);
@@ -239,7 +246,7 @@ export function stepPax(w: World, dt: number) {
       const id = b.q.shift()!;
       const p = map.get(id);
       if (!p) continue;
-      const kind = p.stage === "qCheckin" ? "checkin" : p.stage === "qSecurity" ? "security" : "claim";
+      const kind: Desk = p.stage === "qCheckin" ? "checkin" : p.stage === "qSecurity" ? "security" : p.stage === "qCustoms" ? "customs" : "claim";
       const waited = now - p.since;
       const limit = kind === "claim" ? 9 : 7;
       if (waited > limit) p.mood -= Math.min(25, (waited - limit) * 1.4);
@@ -253,30 +260,32 @@ export function stepPax(w: World, dt: number) {
     const here = tileAt(p.x, p.y);
     const onFloor = w.surf[here] === S_FLOOR;
     switch (p.stage) {
-      case "toCheckin": case "toSecurity": case "toClaim": {
-        if (!onFloor) { finish(w, p, p.stage === "toClaim"); break; }
+      case "toCheckin": case "toSecurity": case "toClaim": case "toCustoms": {
+        if (!onFloor) { finish(w, p, p.stage === "toClaim" || p.spent); break; }
+        if (p.stage === "toCustoms" && !inf.customs.length) { p.stage = p.spent ? "toClaim" : "toWait"; p.target = 0; break; }
         let b = w.b.get(p.target);
         if (!b) {
-          const list = p.stage === "toCheckin" ? inf.checkin : p.stage === "toSecurity" ? inf.security : inf.claim;
+          const list = p.stage === "toCheckin" ? inf.checkin : p.stage === "toSecurity" ? inf.security : p.stage === "toCustoms" ? inf.customs : inf.claim;
           b = choose(w, list, p, 1.6) ?? undefined;
           if (!b) {
             // nowhere to go: give up after a while
-            if (now - p.since > 12) { p.mood -= 30; if (p.stage !== "toClaim" && f) { f.missed++; w.stats.missed += p.n; } p.stage = "toExit"; }
+            if (now - p.since > 12) { p.mood -= 30; if (p.stage !== "toClaim" && !p.spent && f) { f.missed++; w.stats.missed += p.n; } p.stage = "toExit"; }
             break;
           }
           p.target = b.id;
         }
-        if (walkField(w, p, fieldTo(w, b), dt)) enqueue(b, p, p.stage === "toCheckin" ? "qCheckin" : p.stage === "toSecurity" ? "qSecurity" : "qClaim", now);
+        if (walkField(w, p, fieldTo(w, b), dt)) enqueue(b, p, p.stage === "toCheckin" ? "qCheckin" : p.stage === "toSecurity" ? "qSecurity" : p.stage === "toCustoms" ? "qCustoms" : "qClaim", now);
         break;
       }
-      case "qCheckin": case "qSecurity": case "qClaim": {
+      case "qCheckin": case "qSecurity": case "qClaim": case "qCustoms": {
+        const back = (): Pax["stage"] => p.stage === "qCheckin" ? "toCheckin" : p.stage === "qSecurity" ? "toSecurity" : p.stage === "qCustoms" ? "toCustoms" : "toClaim";
         const b = w.b.get(p.target);
-        if (!b) { p.stage = p.stage === "qCheckin" ? "toCheckin" : p.stage === "qSecurity" ? "toSecurity" : "toClaim"; p.target = 0; break; }
+        if (!b) { p.stage = back(); p.target = 0; break; }
         const si = b.serving?.findIndex((s) => s.p === p.id) ?? -1;
         if (si >= 0) { const [x, y] = serverPos(b, si); moveTo(p, x, y + 0.0, dt); }
         else {
           const k = b.q?.indexOf(p.id) ?? -1;
-          if (k < 0) { p.stage = p.stage === "qCheckin" ? "toCheckin" : p.stage === "qSecurity" ? "toSecurity" : "toClaim"; p.target = 0; break; }
+          if (k < 0) { p.stage = back(); p.target = 0; break; }
           const [x, y] = queuePos(b, k, p.id);
           moveTo(p, x, y, dt, SPEED * 0.8);
         }
@@ -344,7 +353,7 @@ export function stepPax(w: World, dt: number) {
       }
       case "deplane": {
         const far = Math.hypot(p.tx - p.x, p.ty - p.y) > 9;
-        if (moveTo(p, p.tx, p.ty, dt, far ? 6 : SPEED * 1.1)) { p.stage = "toClaim"; p.target = 0; p.since = now; p.walked = 0; }
+        if (moveTo(p, p.tx, p.ty, dt, far ? 6 : SPEED * 1.1)) { p.stage = viaCustoms(w, f) ? "toCustoms" : "toClaim"; p.target = 0; p.since = now; p.walked = 0; }
         break;
       }
       case "toExit": {
