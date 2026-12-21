@@ -14,6 +14,8 @@ import { detectLang, setLang } from "./i18n";
 import { saveWorld, loadStore, store } from "./store";
 import { initMenu, openCreation, refreshMenu, showMenu } from "./ui/menu";
 import { initUI } from "./ui/ui";
+import { render } from "./render/renderer";
+import { newCam } from "./render/camera";
 import { toki } from "./toki";
 
 loadStore();
@@ -50,4 +52,4 @@ if (new URLSearchParams(location.search).get("record") === "1") {
 }
 
 // for tests and pictures
-(window as unknown as { hub: unknown }).hub = { app, store, starter, accept: acceptContract, startGame, enterWorld, setTool, demoWorld, runBot, step, place, makeOffer, showMenu, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };
+(window as unknown as { hub: unknown }).hub = { app, store, starter, accept: acceptContract, startGame, enterWorld, setTool, demoWorld, runBot, step, place, makeOffer, showMenu, render, newCam, hideMenu: () => { const m = document.getElementById("menu")!; m.hidden = true; m.innerHTML = ""; } };
