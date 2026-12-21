@@ -205,6 +205,7 @@ function renderTop(w: World) {
     <div class="tb clock"><span class="day">${t("hud.day", { n: w.day })}</span><b>${hhmm(w.time)}</b>${icon(wi, "wx")}</div>
     <button class="tb rating" data-a="panel" data-v="goals" aria-label="${t("hud.rating")}">${icon("star", "st")}<b>${Math.round(w.rep)}</b><span class="tname">${esc(tierName(w.tier))}</span></button>
     <span class="grow"></span>${speedBtns}`);
+  el("top").classList.toggle("rich", Math.abs(w.money) >= 1e6);
 }
 function renderNav(w: World) {
   const offers = w.contracts.filter((c) => !c.active).length;
@@ -313,7 +314,7 @@ function renderEvent(w: World) {
 
 // ---------- panels ----------
 function sheet(title: string, body: string, tabs = ""): string {
-  return `<div class="sheet"><div class="shead"><b>${title}</b>${tabs}<button class="x" data-a="close" aria-label="${t("tool.cancel")}">${icon("x")}</button></div><div class="scroll">${body}</div></div>`;
+  return `<div class="sheet"><div class="shead${tabs ? " tabbed" : ""}"><b>${title}</b>${tabs}<button class="x" data-a="close" aria-label="${t("tool.cancel")}">${icon("x")}</button></div><div class="scroll">${body}</div></div>`;
 }
 const seg = (a: string, cur: string, opts: [string, string][], extra = "") => `<div class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? "on" : ""}" data-a="${a}" data-v="${v}" ${extra}>${label}</button>`).join("")}</div>`;
 
