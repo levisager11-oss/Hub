@@ -57,6 +57,28 @@ Everything is bundled: no fonts, scripts or pictures come from other servers. So
 - `src/ui/` is the interface in plain HTML: top bar, panels, cards, menu.
 - `src/app.ts` joins them: input for mouse and touch, the loop, tutorial, saving.
 
+### Speed on phones (2.0.1)
+
+- **Start-up**: the menu is shown at once. The airport behind it (`startDemo`) is built and then runs six hours of its
+  day in slices of about 10 ms between frames (`demoBuild` / `demoWarm` in `bot.ts`, the ground's textures with
+  `prepareGround`, the ground in view with `prepareView`), so the menu answers taps while it gets ready, and the
+  airport appears whole. Starting a game stops it. `demoWorld` does the same in one go (pictures, record mode, tests).
+- **Frame pacing** (`src/pace.ts`): phones and tablets (`pointer: coarse`) draw at most 60 frames a second, also on
+  90 and 120 Hz screens, and 30 on the menu and while paused. Computers follow their screen. Only drawing is paced:
+  the simulation keeps its fixed 1/30 s steps.
+- **Fewer passes over the whole screen** (`renderer.ts`): cloud shadows and fog are drawn into a canvas a quarter
+  of the screen's size and laid over the picture once (`softLayer`); wet ground and a grey sky are one fill, golden
+  hour and night one multiply; the plain ground colour is only filled beside the map. The pictures stay the same
+  (checked pixel by pixel: at most a few levels of 255 apart).
+- **Small screens**: Toki's small box on a phone (390x291 and 320x291) and narrow phones were checked with real taps.
+  The top bar's buttons keep their size and the balance gives way last: a balance of a million or more takes the
+  weather icon's place on narrow screens, and the narrowest show the rating only under Goals. The tabs of the build
+  and flight lists wrap instead of hiding behind the close button (the panel's name shows in the navigation there),
+  rows of choices wrap, and the title screen is smaller in the narrowest box.
+- Already in place: ground in cached chunks, building and plane sprites, the canvas at most 2 device pixels per
+  CSS pixel on "Good" graphics, sounds loaded after the first tap, audio and the simulation stopped while the page
+  is hidden.
+
 ## Scores on Toki
 
 The game calls `toki.score(points[, board])`, `toki.achievement(id)` and `toki.event(name)`; outside Toki these do nothing.
