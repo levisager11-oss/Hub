@@ -104,6 +104,33 @@ function derive(w: World): Derived {
   return der;
 }
 
+/** Which of the ground's resolutions (RES) suits `pz` device pixels per tile. */
+function groundRes(pz: number, quality: number): number {
+  let ri = 0; while (ri < RES.length - 1 && RES[ri] < pz * 0.8) ri++;
+  return quality < 1 && ri > 3 ? 3 : ri;
+}
+let probe: HTMLCanvasElement | null = null;
+const NO_BUDGET = { n: 0 };
+/** Paints one more chunk of the ground the camera sees, nearest the middle first, so the first frame only has to
+ *  copy it (the menu does this while its airport gets ready). False once all of them are there. */
+export function prepareView(w: World, cam: Cam, dpr: number, quality: number): boolean {
+  const res = RES[groundRes(cam.z * dpr, quality)];
+  const hw = cam.vw / 2 / cam.z, hh = cam.vh / 2 / cam.z;
+  const c0x = Math.max(0, Math.floor((cam.x - hw) / CH)), c1x = Math.min(W / CH - 1, Math.floor((cam.x + hw) / CH));
+  const c0y = Math.max(0, Math.floor((cam.y - hh) / CH)), c1y = Math.min(H / CH - 1, Math.floor((cam.y + hh) / CH));
+  let bx = -1, by = -1, bd = Infinity;
+  for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
+    if (getChunk(w, cx, cy, res, w.rev, NO_BUDGET)) continue;
+    const d = Math.hypot((cx + 0.5) * CH - cam.x, (cy + 0.5) * CH - cam.y);
+    if (d < bd) { bd = d; bx = cx; by = cy; }
+  }
+  if (bx < 0) return false;
+  const c = getChunk(w, bx, by, res, w.rev);
+  // copying it once makes the browser paint the chunk now, not in the first frame
+  if (c) { if (!probe) probe = document.createElement("canvas"); probe.width = 1; probe.height = 1; probe.getContext("2d")!.drawImage(c, 0, 0, 1, 1); }
+  return true;
+}
+
 // ---------- light of day ----------
 const sidestep = new Map<number, number>();
 export function hourOf(w: World, o: RenderOpts) { return o.hour >= 0 ? o.hour : (w.time / 20) % 24; }
@@ -141,6 +168,23 @@ function softBlob(): HTMLCanvasElement {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   }
   return blob;
+}
+/** Cloud shadows and fog are soft and large: when there are many, they are drawn into a canvas a quarter of the
+ *  screen's size and laid over the picture in one go, instead of a dozen blends of the whole screen (the same
+ *  picture, less work). */
+const cloudAt = new Float64Array(12 * 3);
+const SOFT = 4;
+const layers: Record<"cloud" | "fog", { c: HTMLCanvasElement; g: CanvasRenderingContext2D } | null> = { cloud: null, fog: null };
+function softLayer(k: "cloud" | "fog", vw: number, vh: number) {
+  let l = layers[k];
+  if (!l) { const c = document.createElement("canvas"); l = layers[k] = { c, g: c.getContext("2d")! }; }
+  const lw = Math.ceil(vw / SOFT) + 1, lh = Math.ceil(vh / SOFT) + 1;
+  if (l.c.width !== lw || l.c.height !== lh) { l.c.width = lw; l.c.height = lh; }
+  const g = l.g;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  g.clearRect(0, 0, lw, lh);
+  g.imageSmoothingEnabled = true;
+  return l;
 }
 let fogBlob: HTMLCanvasElement | null = null;
 function fogSprite(): HTMLCanvasElement {
@@ -221,21 +265,28 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
 
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
-  g.fillStyle = "#3d5a34"; g.fillRect(0, 0, vw, vh);
+  // the ground covers the map: plain colour only beside it (and under a chunk not drawn yet)
+  g.fillStyle = "#3d5a34";
+  {
+    const mx0 = (0 - cam.x) * z + vw / 2, my0 = (0 - cam.y) * z + vh / 2, mx1 = (W - cam.x) * z + vw / 2, my1 = (H - cam.y) * z + vh / 2;
+    if (mx0 > 0) g.fillRect(0, 0, mx0 + 1, vh);
+    if (mx1 < vw) g.fillRect(mx1 - 1, 0, vw - mx1 + 1, vh);
+    if (my0 > 0) g.fillRect(0, 0, vw, my0 + 1);
+    if (my1 < vh) g.fillRect(0, my1 - 1, vw, vh - my1 + 1);
+  }
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "low";
 
   // --- ground ---
-  let ri = 0; while (ri < RES.length - 1 && RES[ri] < pz * 0.8) ri++;
-  if (o.quality < 1 && ri > 3) ri = 3;
+  const ri = groundRes(pz, o.quality);
   const budget = { n: o.quality >= 2 ? 99 : 1.4 };
   const c0x = Math.max(0, Math.floor(wx0 / CH)), c1x = Math.min(W / CH - 1, Math.floor(wx1 / CH)), c0y = Math.max(0, Math.floor(wy0 / CH)), c1y = Math.min(H / CH - 1, Math.floor(wy1 / CH));
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     let c = getChunk(w, cx, cy, RES[ri], w.rev, budget);
     for (let k = ri - 1; !c && k >= 0; k--) c = getChunk(w, cx, cy, RES[k], w.rev, k === 0 ? undefined : budget);
-    if (!c) continue;
     const px = Math.round(((cx * CH - cam.x) * z + vw / 2) * dpr) / dpr, py = Math.round(((cy * CH - cam.y) * z + vh / 2) * dpr) / dpr;
     const px1 = Math.round((((cx + 1) * CH - cam.x) * z + vw / 2) * dpr) / dpr, py1 = Math.round((((cy + 1) * CH - cam.y) * z + vh / 2) * dpr) / dpr;
+    if (!c) { g.fillRect(px, py, px1 - px, py1 - py); continue; }
     g.drawImage(c, px, py, px1 - px, py1 - py);
   }
   endFrame();
@@ -510,16 +561,30 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
   // --- shadows of clouds ---
   const clouds = w.weather === "clear" ? 4 : w.weather === "cloudy" ? 9 : w.weather === "fog" ? 0 : 12;
   if (day > 0.15 && clouds && o.quality > 0) {
-    const sb = softBlob();
-    g.globalAlpha = (w.weather === "clear" ? 0.2 : 0.34) * day;
+    const sb = softBlob(), alpha = (w.weather === "clear" ? 0.2 : 0.34) * day;
+    // the clouds in view, and how many screens of blending they would take one by one
+    let n = 0, cover = 0;
     for (let k = 0; k < clouds; k++) {
       const span = W + 120, sp = 1.1 + hash2(k, 1, 21) * 0.8;
       let x = (hash2(k, 2, 21) * span + o.t * sp * (w.wind >= 0 ? 1 : -1)) % span; if (x < 0) x += span; x -= 60;
       const y = hash2(k, 3, 21) * (H + 20) - 10, s = 34 + hash2(k, 4, 21) * 36;
       if (x + s < wx0 || x - s > wx1 || y + s * 0.7 < wy0 || y - s * 0.7 > wy1) continue;
-      g.drawImage(sb, x - s, y - s * 0.7, s * 2, s * 1.4);
+      cloudAt[n * 3] = x; cloudAt[n * 3 + 1] = y; cloudAt[n * 3 + 2] = s; n++;
+      cover += (Math.min(wx1, x + s) - Math.max(wx0, x - s)) * (Math.min(wy1, y + s * 0.7) - Math.max(wy0, y - s * 0.7));
     }
-    g.globalAlpha = 1;
+    if (cover > 1.5 * (wx1 - wx0) * (wy1 - wy0)) { // many: through the small layer, laid over the screen once
+      const l = softLayer("cloud", vw, vh);
+      l.g.setTransform(z / SOFT, 0, 0, z / SOFT, (vw / 2 - cam.x * z) / SOFT, (vh / 2 - cam.y * z) / SOFT);
+      l.g.globalAlpha = alpha;
+      for (let i = 0; i < n; i++) { const x = cloudAt[i * 3], y = cloudAt[i * 3 + 1], s = cloudAt[i * 3 + 2]; l.g.drawImage(sb, x - s, y - s * 0.7, s * 2, s * 1.4); }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.drawImage(l.c, 0, 0, l.c.width * SOFT, l.c.height * SOFT);
+      g.setTransform(z * dpr, 0, 0, z * dpr, (vw / 2 - cam.x * z) * dpr, (vh / 2 - cam.y * z) * dpr);
+    } else if (n) { // a few: straight onto the picture
+      g.globalAlpha = alpha;
+      for (let i = 0; i < n; i++) { const x = cloudAt[i * 3], y = cloudAt[i * 3 + 1], s = cloudAt[i * 3 + 2]; g.drawImage(sb, x - s, y - s * 0.7, s * 2, s * 1.4); }
+      g.globalAlpha = 1;
+    }
   }
 
   // planes in the air fly above the clouds' shadows
@@ -527,16 +592,31 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
 
   // --- wet ground, then the colour of the hour ---
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (w.wet > 0.02) { g.fillStyle = `rgba(22,34,52,${0.2 * w.wet})`; g.fillRect(0, 0, vw, vh); }
-  if (w.weather !== "clear") { const a = w.weather === "cloudy" ? 0.1 : w.weather === "fog" ? 0.12 : 0.22; g.fillStyle = `rgba(60,70,84,${a * day})`; g.fillRect(0, 0, vw, vh); }
-  const golden = day * Math.max(Math.max(0, Math.min(1, (hour - 16.4) / 2.4)), Math.max(0, Math.min(1, (8.4 - hour) / 2.2)) * 0.55);
-  if (golden > 0.02 && w.weather !== "fog") { g.globalCompositeOperation = "multiply"; g.fillStyle = `rgb(255,${Math.round(255 - 24 * golden)},${Math.round(255 - 66 * golden)})`; g.fillRect(0, 0, vw, vh); g.globalCompositeOperation = "source-over"; }
-  if (night > 0.01 || day < 0.999) {
-    const warm = Math.sin(Math.PI * day) ** 1.5; // strongest at dawn and dusk
-    const r = Math.round(46 + 209 * day + 38 * warm * (1 - day)), gg = Math.round(58 + 197 * day - 22 * warm * day), bl = Math.round(112 + 143 * day - 62 * warm * day);
-    g.globalCompositeOperation = "multiply";
-    g.fillStyle = `rgb(${Math.min(255, r)},${Math.min(255, gg)},${Math.min(255, bl)})`; g.fillRect(0, 0, vw, vh);
-    g.globalCompositeOperation = "source-over";
+  // wet ground and a grey sky: one fill that blends both colours, as the two fills one over the other would
+  {
+    const a1 = w.wet > 0.02 ? 0.2 * w.wet : 0;
+    const a2 = w.weather !== "clear" ? (w.weather === "cloudy" ? 0.1 : w.weather === "fog" ? 0.12 : 0.22) * day : 0;
+    const A = 1 - (1 - a1) * (1 - a2);
+    if (A > 0.001) {
+      const k1 = (a1 * (1 - a2)) / A, k2 = a2 / A;
+      g.fillStyle = `rgba(${Math.round(22 * k1 + 60 * k2)},${Math.round(34 * k1 + 70 * k2)},${Math.round(52 * k1 + 84 * k2)},${A})`; g.fillRect(0, 0, vw, vh);
+    }
+  }
+  // golden hour and the colour of the night: one multiply with both colours
+  {
+    let mr = 255, mg = 255, mb = 255;
+    const golden = day * Math.max(Math.max(0, Math.min(1, (hour - 16.4) / 2.4)), Math.max(0, Math.min(1, (8.4 - hour) / 2.2)) * 0.55);
+    if (golden > 0.02 && w.weather !== "fog") { mg = Math.round(255 - 24 * golden); mb = Math.round(255 - 66 * golden); }
+    if (night > 0.01 || day < 0.999) {
+      const warm = Math.sin(Math.PI * day) ** 1.5; // strongest at dawn and dusk
+      const r = Math.round(46 + 209 * day + 38 * warm * (1 - day)), gg = Math.round(58 + 197 * day - 22 * warm * day), bl = Math.round(112 + 143 * day - 62 * warm * day);
+      mr = (mr * Math.min(255, r)) / 255; mg = (mg * Math.min(255, gg)) / 255; mb = (mb * Math.min(255, bl)) / 255;
+    }
+    if (mr < 254.5 || mg < 254.5 || mb < 254.5) {
+      g.globalCompositeOperation = "multiply";
+      g.fillStyle = `rgb(${Math.round(mr)},${Math.round(mg)},${Math.round(mb)})`; g.fillRect(0, 0, vw, vh);
+      g.globalCompositeOperation = "source-over";
+    }
   }
 
   // --- lights ---
@@ -628,15 +708,17 @@ export function render(g: CanvasRenderingContext2D, w: World, cam: Cam, dpr: num
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const wt = w.weather;
   if (wt === "fog") {
-    g.fillStyle = "rgba(214,220,226,0.42)"; g.fillRect(0, 0, vw, vh);
+    const l = softLayer("fog", vw, vh), lg = l.g;
+    lg.fillStyle = "rgba(214,220,226,0.42)"; lg.fillRect(0, 0, l.c.width, l.c.height);
+    lg.setTransform(1 / SOFT, 0, 0, 1 / SOFT, 0, 0);
     const fs = fogSprite();
     for (let k = 0; k < 10; k++) {
       const s = Math.max(vw, vh) * (0.5 + hash2(k, 1, 31) * 0.5);
-      let x = (hash2(k, 2, 31) * (vw + s) + o.t * (8 + hash2(k, 3, 31) * 10)) % (vw + s) - s / 2;
+      const x = (hash2(k, 2, 31) * (vw + s) + o.t * (8 + hash2(k, 3, 31) * 10)) % (vw + s) - s / 2;
       const y = hash2(k, 4, 31) * vh;
-      g.drawImage(fs, x - s / 2, y - s / 3, s, s * 0.66);
-      x = 0;
+      lg.drawImage(fs, x - s / 2, y - s / 3, s, s * 0.66);
     }
+    g.drawImage(l.c, 0, 0, l.c.width * SOFT, l.c.height * SOFT);
   }
   if ((wt === "rain" || wt === "storm") && o.quality >= 0) {
     const n = Math.round(((vw * vh) / 5200) * (wt === "storm" ? 1.7 : 1) * (o.quality < 1 ? 0.5 : 1));

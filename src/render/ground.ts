@@ -43,12 +43,17 @@ function noiseTex(size: number, base: [number, number, number], amp: number, spe
   g.putImageData(img, 0, 0);
   return c;
 }
+/** Makes the next of the ground's four textures; false once all are there. Start-up calls it between other work. */
+export function prepareGround(): boolean {
+  if (!grassTex) grassTex = noiseTex(256, [104, 142, 70], 0.1, 0.07, 11, 0.12);
+  else if (!wildTex) wildTex = noiseTex(256, [96, 128, 66], 0.14, 0.09, 31, 0.2);
+  else if (!concreteTex) concreteTex = noiseTex(256, [176, 176, 170], 0.035, 0.03, 51, 0.05);
+  else if (!asphaltTex) asphaltTex = noiseTex(256, [70, 72, 78], 0.045, 0.05, 71, 0.05);
+  else return false;
+  return true;
+}
 function textures() {
-  if (grassTex) return;
-  grassTex = noiseTex(256, [104, 142, 70], 0.1, 0.07, 11, 0.12);
-  wildTex = noiseTex(256, [96, 128, 66], 0.14, 0.09, 31, 0.2);
-  concreteTex = noiseTex(256, [176, 176, 170], 0.035, 0.03, 51, 0.05);
-  asphaltTex = noiseTex(256, [70, 72, 78], 0.045, 0.05, 71, 0.05);
+  if (!asphaltTex) while (prepareGround());
 }
 
 interface Chunk { c: HTMLCanvasElement; key: number; res: number; used: number }
@@ -81,15 +86,16 @@ function chunkKey(w: World, cx: number, cy: number, snow: number): number {
 export function getChunk(w: World, cx: number, cy: number, res: number, rev: number, budget?: { n: number }): HTMLCanvasElement | null {
   textures();
   const id = cx + "," + cy + "," + res;
-  let ch = cache.get(id) as (Chunk & { rev?: number; snow?: number }) | undefined;
+  let ch = cache.get(id) as (Chunk & { rev?: number; snow?: number; w?: World }) | undefined;
   const snow = w.snow > 0.5 ? 1 : 0;
-  if (ch && ch.rev === rev && ch.snow === snow) { ch.used = frame; return ch.c; }
+  // the same world unchanged: as it was (another world with the same count of changes is checked by its tiles)
+  if (ch && ch.w === w && ch.rev === rev && ch.snow === snow) { ch.used = frame; return ch.c; }
   const key = chunkKey(w, cx, cy, snow);
-  if (ch && ch.key === key) { ch.rev = rev; ch.snow = snow; ch.used = frame; return ch.c; }
+  if (ch && ch.key === key) { ch.w = w; ch.rev = rev; ch.snow = snow; ch.used = frame; return ch.c; }
   if (budget && budget.n <= 0) { if (ch) { ch.used = frame; return ch.c; } return null; }
   if (budget) budget.n -= res >= 32 ? 1 : 0.34;
   if (!ch) { ch = { c: makeCanvas(CH * res, CH * res), key: -1, res, used: frame }; cache.set(id, ch); pixels += CH * res * CH * res; }
-  ch.rev = rev; ch.snow = snow; ch.used = frame;
+  ch.w = w; ch.rev = rev; ch.snow = snow; ch.used = frame;
   ch.key = key; drawChunk(w, ch.c, cx, cy, res, snow === 1);
   return ch.c;
 }
