@@ -2,8 +2,8 @@
 import { audio } from "./audio";
 import { getLang, money, t } from "./i18n";
 import { newCam, panBy, stepCam, toWorld, zoomAt, flyTo, type Cam } from "./render/camera";
-import { clearGroundCache } from "./render/ground";
-import { fx, planeAt, render, type Ghost, type Overlay, type RenderOpts } from "./render/renderer";
+import { clearGroundCache, prepareGround } from "./render/ground";
+import { fx, planeAt, prepareView, render, type Ghost, type Overlay, type RenderOpts } from "./render/renderer";
 import { BDEF, PLANES } from "./sim/defs";
 import { warnPaint, warnPlace, warnRunway, type Warn } from "./sim/warn";
 import { bulldozeAt, buyLand, canBuyLand, checkPaint, checkPlace, checkRunway, landPrice, lineTiles, paint, place, placeRunway, rectTiles, undo, unlocked, type Why } from "./sim/build";
@@ -11,7 +11,8 @@ import { missingFor } from "./sim/flights";
 import { blockers, makeOffer, step } from "./sim/sim";
 import { BLOCK, BW, DT, H, ROAD_Y, W, type Mode, type Diff } from "./sim/types";
 import { createWorld, footprint, infra, stat, type World } from "./sim/world";
-import { demoWorld } from "./sim/bot";
+import { demoBuild, demoWarm, type DemoJob } from "./sim/bot";
+import { frameGap, Pacer } from "./pace";
 import { weekGoals, type MapKind } from "./sim/defs";
 import { layoutOf, worldFromLayout } from "./sim/share";
 import { loadAirport, loadShared, loadWorld, saveStore, saveWorld, store, todayKey, weekNow } from "./store";
@@ -148,11 +149,49 @@ export function exitToMenu() {
   startDemo();
   app.ui.changed();
 }
+/** Game time the menu's airport runs before it is shown (six hours of its day): by then it is as busy as it gets. */
+const DEMO_WARM = 120;
+let demoGen = 0;
+/** Builds the airport behind the menu. Its warm-up runs in short slices between frames and taps, so the
+ *  menu answers at once; the airport shows when it is ready. Starting a game stops it. */
 export function startDemo() {
   clearGroundCache();
-  try { app.demo = demoWorld(3 + Math.floor(Math.random() * 3)); } catch { app.demo = createWorld({ seed: 4, mode: "sandbox", diff: "relaxed" }); }
+  app.demo = null;
+  const gen = ++demoGen;
+  const fallback = () => { app.demo = createWorld({ seed: 4, mode: "sandbox", diff: "relaxed" }); };
+  let job: DemoJob | null = null;
+  try { job = demoBuild(3 + Math.floor(Math.random() * 3), 17.4, DEMO_WARM); } catch { fallback(); }
   flyTo(app.cam, 96, 76, Math.max(7, Math.min(13, app.cam.vw / 70)));
+  if (!job) return;
+  let warm = false;
+  const slice = () => {
+    // a game was started, the menu opened again, or something else put an airport behind the menu
+    if (gen !== demoGen || app.w || app.demo) return;
+    const t0 = performance.now();
+    try {
+      while (performance.now() - t0 < 10) {
+        if (prepareGround()) continue;
+        if (!warm) { warm = demoWarm(job!, 15); continue; }
+        // then the ground the first frame will show, so the airport appears whole and without a stall
+        menuCam();
+        if (prepareView(job!.w, app.cam, app.dpr, store.settings.quality)) continue;
+        app.demo = job!.w; return;
+      }
+    } catch { fallback(); return; }
+    soon(slice);
+  };
+  soon(slice);
 }
+/** The menu's camera drifts slowly over its airport. */
+function menuCam() { app.cam.x = 92 + Math.sin(app.t * 0.035) * 22; app.cam.y = 76 + Math.cos(app.t * 0.05) * 3; }
+/** Runs fn as soon as the browser has handled what waits (input, a frame), without setTimeout's 4 ms floor. */
+const soon = (() => {
+  const q: (() => void)[] = [];
+  if (typeof MessageChannel === "undefined") return (fn: () => void) => { setTimeout(fn, 0); };
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => { const fn = q.shift(); if (fn) fn(); };
+  return (fn: () => void) => { q.push(fn); ch.port2.postMessage(0); };
+})();
 
 // ---------- tools ----------
 export function setTool(kind: ToolKind, type = "") {
@@ -429,6 +468,9 @@ export function resize() {
 }
 
 let last = 0, acc = 0, saveT = 0, slow = 0, lastThunder = 0;
+/** phones and tablets: play at 60 frames a second, menu and pause at 30 (src/pace.ts) */
+const pacer = new Pacer();
+const coarse = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
 const statusSeen = new Map<number, string>();
 
 function drain(w: World) {
@@ -455,6 +497,7 @@ function drain(w: World) {
 
 function frame(ts: number) {
   requestAnimationFrame(frame);
+  if (!pacer.ready(ts, frameGap(!!coarse?.matches, !app.w || app.paused))) return;
   const dt = Math.min(0.1, (ts - last) / 1000 || 0.016);
   last = ts;
   app.t += dt;
@@ -471,7 +514,7 @@ function frame(ts: number) {
     if (keys.has("+") || keys.has("=")) zoomAt(app.cam, 1 + dt * 1.5, app.cam.vw / 2, app.cam.vh / 2, false);
     if (keys.has("-")) zoomAt(app.cam, 1 - dt * 1.5, app.cam.vw / 2, app.cam.vh / 2, false);
   }
-  if (app.demo && !app.w) { app.cam.x = 92 + Math.sin(app.t * 0.035) * 22; app.cam.y = 76 + Math.cos(app.t * 0.05) * 3; }
+  if (app.demo && !app.w) menuCam();
   stepCam(app.cam, dt, mode === "pan" || mode === "pinch");
 
   if (app.w && !app.paused && !document.hidden) {

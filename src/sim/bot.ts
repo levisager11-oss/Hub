@@ -176,6 +176,14 @@ export function runBot(diff: Diff, days: number, seed = 5, verbose = false, prob
 
 /** A finished, busy airport for the menu and for pictures. */
 export function demoWorld(seed = 3, hour = 17.4, warm = 240, load = 2.5): World {
+  const d = demoBuild(seed, hour, warm, load);
+  demoWarm(d, Infinity);
+  return d.w;
+}
+/** The airport built and its airlines signed, with `steps` steps of warm-up still to run (`demoWarm`).
+ *  The menu runs them a few at a time, so it answers taps while its airport gets going. */
+export interface DemoJob { w: World; steps: number }
+export function demoBuild(seed = 3, hour = 17.4, warm = 240, load = 2.5): DemoJob {
   const w = createWorld({ seed, mode: "sandbox", diff: "relaxed", events: false });
   for (const s of PLAN) s.run(w);
   w.rep = 88;
@@ -191,7 +199,14 @@ export function demoWorld(seed = 3, hour = 17.4, warm = 240, load = 2.5): World 
   }
   w.time = Math.max(0, hour * HOUR - warm);
   w.flights = []; w.genDay = 0;
-  for (let i = 0; i < warm / DT; i++) step(w, DT);
-  w.notices = []; w.outbox = []; w.tut = 99;
-  return w;
+  return { w, steps: Math.max(0, Math.ceil(warm / DT)) };
+}
+/** Runs up to `max` more steps of the warm-up; true once it is done and the airport is ready to show. */
+export function demoWarm(d: DemoJob, max: number): boolean {
+  const n = Math.min(d.steps, max);
+  for (let i = 0; i < n; i++) step(d.w, DT);
+  d.steps -= n;
+  if (d.steps > 0) return false;
+  d.w.notices = []; d.w.outbox = []; d.w.tut = 99;
+  return true;
 }
