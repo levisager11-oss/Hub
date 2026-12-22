@@ -37,6 +37,9 @@ export const app = {
   pending: null as Pending | null,
   touch: false,
   sel: 0, selPlane: 0,
+  /** When a finger tap was last acted on as it lifted (on the map or the interface): the click the browser
+   *  sends after it must not press what came up under the finger meanwhile (ui.ts drops it). */
+  tapT: -1e9,
   overlay: "" as Overlay,
   t: 0, fps: 60,
   hour: -1,
@@ -372,6 +375,7 @@ function onUp(e: PointerEvent) {
   if (!p || !app.w) { if (!pts.size) mode = "none"; return; }
   if (mode === "pinch") { if (pts.size === 1) { mode = "pan"; moved = true; const r = [...pts.values()][0]; r.sx = r.x; r.sy = r.y; } else if (!pts.size) mode = "none"; return; }
   if (mode === "draw") {
+    if (e.pointerType !== "mouse") app.tapT = performance.now();
     const h = app.hover; app.hover = null; drawStart = null; mode = "none";
     if (h) {
       // touch always confirms; with a mouse only when there is a warning to read first
@@ -384,7 +388,14 @@ function onUp(e: PointerEvent) {
   }
   mode = "none";
   if (performance.now() - lastMoveT > 90) app.cam.vx = app.cam.vy = 0;
-  if (!moved) { if (p.button === 2) { if (app.tool.kind !== "none") { cancelTool(); audio.play("ui_click", 0.5); } } else tap(p.x, p.y, p.touch); }
+  if (!moved) {
+    if (p.button === 2) { if (app.tool.kind !== "none") { cancelTool(); audio.play("ui_click", 0.5); } }
+    else {
+      // a tap on a building brings its card up right here: its Remove or Upgrade must not take this tap's click
+      if (e.pointerType !== "mouse") app.tapT = performance.now();
+      tap(p.x, p.y, p.touch);
+    }
+  }
 }
 function tap(sx: number, sy: number, touch: boolean) {
   const w = app.w!;

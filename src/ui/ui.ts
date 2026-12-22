@@ -50,8 +50,8 @@ export function initUI(r: HTMLElement) {
   root.addEventListener("pointerdown", onPointerDown);
   root.addEventListener("pointerup", onPointerUp);
   root.addEventListener("pointercancel", () => { downBtn = null; });
-  // the click that follows a tap we already acted on must not land on whatever is under the finger now
-  document.addEventListener("click", (e) => { if (performance.now() - touchActT < 600) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // the click that follows a tap we already acted on (here or on the map) must not land on whatever is under the finger now
+  document.addEventListener("click", (e) => { if (performance.now() - app.tapT < 600) { e.stopPropagation(); e.preventDefault(); } }, true);
   root.addEventListener("input", onInput);
   document.addEventListener("hub-escape", () => { if (st.panel) openPanel(""); });
   app.ui.changed = () => { st.tick = 99; };
@@ -74,7 +74,7 @@ const narrow = () => window.innerWidth < 760;
 // ---------- actions ----------
 // A finger tap acts when the finger lifts: some phones swallow the click that should follow
 // (a tap right after a quick drag on the map counts as "stopping the scroll").
-let downBtn: HTMLElement | null = null, downX = 0, downY = 0, touchActT = -1e9;
+let downBtn: HTMLElement | null = null, downX = 0, downY = 0;
 function onPointerDown(e: PointerEvent) {
   if (e.pointerType === "mouse") { downBtn = null; return; }
   downBtn = (e.target as HTMLElement).closest<HTMLElement>("[data-a]"); downX = e.clientX; downY = e.clientY;
@@ -84,7 +84,7 @@ function onPointerUp(e: PointerEvent) {
   if (!b || e.pointerType === "mouse" || !b.isConnected) return;
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > 12) return;
   if ((e.target as HTMLElement).closest<HTMLElement>("[data-a]") !== b) return;
-  touchActT = performance.now();
+  app.tapT = performance.now();
   act(b);
 }
 function onClick(e: MouseEvent) {
