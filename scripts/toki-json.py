@@ -49,16 +49,14 @@ controls="""Mouse: drag to move the map, wheel to zoom. Pick something in Build 
 Touch: drag to move, pinch to zoom. Tap or drag to plan, then tap Build to confirm. Tap planes and buildings to see what they are doing."""
 controls_de="""Maus: Ziehen bewegt die Karte, das Mausrad zoomt. Wähle etwas unter Bauen und klicke zum Platzieren; ziehe für Pisten, Rollwege, Strassen und Böden. Rechtsklick oder Esc bricht ab, R dreht, B ist der Abrissbagger, Strg+Z macht rückgängig, Leertaste pausiert, 1 bis 3 stellen das Tempo ein.
 Touch: Ziehen bewegt, zwei Finger zoomen. Tippe oder ziehe zum Planen und bestätige mit „Bauen“. Tippe Flugzeuge und Gebäude an, um zu sehen, was sie tun."""
-NOTES="""- Hub opens faster: the menu answers your taps right away while the airport behind it gets going.
-- Smoother and easier on the battery on phones: clouds, fog and the evening light take far less work to draw, and phones draw a steady 60 frames a second (30 on the menu and while paused).
-- On small phone screens and in Toki's small window, the title buttons, the top bar and the tabs of the build and flight lists now always fit on screen."""
+NOTES="""- Fixed: on phones, tapping a building on the map could also press the Remove or Upgrade button of its card when the card appeared under your finger."""
 assert len(desc)<=1000 and len(desc_de)<=1000, (len(desc),len(desc_de))
 assert len(controls)<=500 and len(controls_de)<=500, (len(controls),len(controls_de))
 assert "ß" not in desc_de+controls_de
 j={
  "title":"Hub","slug":"hub","description":desc,"description_de":desc_de,"controls":controls,"controls_de":controls_de,
- "category":"strategy","engine":"TypeScript","version":"2.0.1",
- "update_title":"Faster and smoother on phones",
+ "category":"strategy","engine":"TypeScript","version":"2.0.2",
+ "update_title":"A tap no longer presses twice",
  "notes":NOTES,
  "score_order":"high","score_format":"points","folder":"dist","creations":True,
  "cover_image":"toki/cover.jpg",
